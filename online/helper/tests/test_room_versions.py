@@ -932,7 +932,7 @@ class AtLoad(Versions):
                       "\n".join(logs.output))
         self.assertEqual((a.rooms.room().phase, a.rooms.our_start.current, b.rooms.our_start.current, c.partner.want), (sb.PH_IDLE, None, None, 0))
         self.assertFalse(self.playing(a, b))
-        self.assertEqual(self.poll(b)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))    # back to its menu
+        self.assertTrue(test_rooms.trip_time.went_home(self, b))
         self.assertEqual(self.news(a)[0], "BEN has another version")
         self.assertEqual(self.news(b)[0], "ADA has another version")
         self.seated(a, "ADA", "CAT")
@@ -995,7 +995,7 @@ class AtLoad(Versions):
         self.assertEqual((a.rooms.room().phase, a.rooms.our_start.current, b.rooms.our_start.current), (sb.PH_IDLE, None, None))
         self.assertFalse(self.playing(a, b))
         for l in ls:
-            self.assertEqual(self.poll(l)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))
+            self.assertTrue(test_rooms.trip_time.went_home(self, l))
             l.h, l.call = self.menu(l)
             self.do(l, sb.RO_DISC, disc=V2)                             # the same stamps again
         self.advance(1.0)
@@ -1034,7 +1034,7 @@ class AtLoad(Versions):
         self.boots(b, V1)
         self.advance(1.0)
         self.assertTrue(self.playing(a, b))
-        self.assertEqual(self.poll(c)[0], sb.T_LOAD)
+        self.assertTrue(test_rooms.trip_time.went_home(self, c))
 
     def test_a_disc_that_never_says_what_it_is_ends_with_the_host_deciding(self):
         a, b, c = self.start(ONE, V1, V1, V1)

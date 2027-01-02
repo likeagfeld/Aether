@@ -22,9 +22,9 @@ wire_saturn wire_peers
 settings_links settings_games settings_lobby settings_lockstep settings_rooms room_games wire_rooms
 frames line_diag saturn_line text_addresses stun matchmaker peers strangers household game_lists player_view partner classic_relay known_peers presence finder first_contact introductions lobby links
 lockstep_wire lockstep_relay console_pace lockstep_feed edge_seats edge_session lag_probe edge_paths leaving host_delay per_player own_turn state_checks live_seats session_log shared_save session_file session_start saturn_boot remote_pad host_bundles seat_pads lockstep
-game_facts disc_versions room player_news who_plays room_seating start_loading host_start our_start live_ports room_messages room_screen room_upkeep rooms
+game_facts disc_versions room player_news who_plays room_seating start_loading host_start our_start live_ports room_messages room_screen room_upkeep game_settings rooms
 small_tools disc_images games_here link_test notes saves
-our_games disc_launch saturn_loads save_requests room_requests saturn_hello helper
+our_games disc_launch saturn_loads menu_trip save_requests room_requests saturn_hello helper
 web_access web_companion web_server web_page
 debug_remote live_status keep_bytes saturn_call server main
 """.split()

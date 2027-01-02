@@ -124,7 +124,7 @@ class RoomScreen:
             code = self.rooms.note[0] if self.L.clock() < self.rooms.note[1] else 0
             return struct.pack(">BBIBBBB", 0, 0, 0, 0, SEAT_NONE, 0, code)
         me = self.L.hid
-        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing else 0) | RF_MINE |
+        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing and not self.L.going_home() else 0) | RF_MINE |
               (RF_HOST if r.host == me else 0))
         seat = self._seat_shown(r, r.seat_of(me))
         host = self.idx(r.host)
@@ -142,7 +142,7 @@ class RoomScreen:
             return bytes([PH_IDLE, 0]) + news + bytes([0xFF, DM_ADAPTIVE])
         nxt = self.rooms.next_host(r)
         nxt = self.idx(nxt) if nxt is not None else None
-        tail = (bytes([r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
+        tail = (bytes([PH_IDLE if self.L.going_home() else r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
                 bytes([0xFF if nxt is None else nxt, r.dmode]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail
@@ -161,7 +161,11 @@ class RoomScreen:
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
-        return tail + bytes([r.ping_max // 10]) if self.L.links_client else tail       # then the ping limit
+        if not self.L.links_client:
+            return tail
+        # then the ping limit, and the game's default delay choice (DM_*, 0xFF: none)
+        default = self.rooms.game_settings.default_mode(r)
+        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default])
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""

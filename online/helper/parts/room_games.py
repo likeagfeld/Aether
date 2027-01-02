@@ -40,8 +40,13 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("X-MEN VS STREET FIGHTER", 2, K_LOCKSTEP, 2, 6),   # with the 4 MB RAM cartridge
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
-ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
+ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
+# what a game needs beside its disc (games.json "needs"): "ram4", the 4 MB RAM cartridge
+ROOM_NEEDS = {"X-MEN VS STREET FIGHTER": "ram4"}
+# the delay choice a room starts a game with; every other game: Adaptive. Winter Heat and DecAthlete need that one for the
+# player whose turn it is (OwnTurn), WarCraft II's pads are its own protocol
+ROOM_DEFAULT_DELAY = {"SEGA RALLY CHAMP. PLUS": DM_EDGE}
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
 ROOM_GAME_MEMBERS = {"WARCRAFT II": 12}     # its pads are 12 bytes: a small helper has no memory for more of them

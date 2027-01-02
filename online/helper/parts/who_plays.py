@@ -159,6 +159,7 @@ class WhoPlays:
         gates = {h: why for h, why in ((h, V.gate(r, h)) for h in r.members) if why > 0}
         new = [h for h, why in gates.items() if r.gated.get(h) != why]
         r.gated = gates
+        r.ready = [h for h in r.ready if not V.lacks(r, h)]
         if not new:
             return False
         if me in gates:

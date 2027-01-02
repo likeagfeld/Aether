@@ -8,7 +8,7 @@ ONLINE_DIR (mkonline.py's OUTDIR/AetherOnlineGames) holds one folder per release
 retail image, in the folder mkonline.py names it: disc_cue), plus SBLOBBY and SBLINK.
 Match ids, disc titles and the switchboard version are read from the discs; names are mkaether.py's DISPLAY_NAMES
 (what a player sees), sources come from mkonline.py's GAMES, seats and method from the helper's ROOM_GAMES, fixed_delay (only for a game that has one) from its
-ROOM_FIXED_DELAY. --check: whether each disc in ONLINE_DIR is the listed one, by its Track 01 md5 and match id. See
+ROOM_FIXED_DELAY, needs (only for a game that needs more than its disc) from ROOM_NEEDS. --check: whether each disc in ONLINE_DIR is the listed one, by its Track 01 md5 and match id. See
 docs/patch-your-own.md, games.json.
 """
 
@@ -65,6 +65,9 @@ def read(online, disc):
     fixed = sbhelper.game_fixed_delay(read[1], read[0])
     if fixed is not None:
         e["fixed_delay"] = fixed    # only where set, so every other entry and schema 2 readers stay as they were
+    needs = sbhelper.ROOM_NEEDS.get(read[1])
+    if needs:
+        e["needs"] = needs          # optional, as fixed_delay
     e.update(source={"image": g.source, "track01_md5": g.md5}, track01_md5=t1)
     return e, disc_version(sbhelper.image_blob(str(cue)))
 

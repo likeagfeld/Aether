@@ -28,6 +28,7 @@ class Peer:
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
         self.line_ms = 0                # its Saturn's own line there and back, ms; 0: not known
+        self.ram4 = False               # its Saturn has the 4 MB RAM cartridge; False from an older helper
         self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.small_for = 0              # the room's game its X_NO_MEMORY was said of; 0: none

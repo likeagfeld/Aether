@@ -21,7 +21,7 @@ class HostStart:
         if not r.game:
             return E_NO_GAME, 0
         if r.phase in (PH_LOADING, PH_WAITING):
-            return 0, sum(1 for h in r.start["plays"] if h)     # pressed again: the start already stands
+            return self._pressed_again(r)
         if r.playing:
             return E_PLAYING, 0
         if self.rooms.seating.sit_out(r):
@@ -46,8 +46,14 @@ class HostStart:
             return E_NOBODY, 0      # a host alone waits for someone
         me = self.L.hid
         lshost = me if me in players or me in watchers else players[0]
+        why = ""                        # why Per player, the game's default, cannot run
         if kind == K_LOCKSTEP and r.dmode == DM_EDGE:
             old = [h for h in players + watchers if h in self.L.peers and self.L.peers[h].ver < PER_PLAYER_VERSION]
+            apart = None if old else self.rooms.who_plays.apart(players + watchers, lshost)
+            if self.rooms.game_settings.may_fall_back(r):
+                why = "%s needs an update" % self.rooms.name_of(old[0], r) if old else \
+                    self.rooms.who_plays.apart_line(r, apart, lshost)[0] if apart else ""
+                old = apart = None
             if old:
                 names = [self.rooms.name_of(h, r) for h in old]
                 self.rooms.refusal = "%s DreamPi or PC %s too old for Per player: update %s, or pick another delay " \
@@ -57,7 +63,6 @@ class HostStart:
                 self.L.news.tell(self.rooms.refusal, r.news[1])
                 self.rooms.changed(r, "the start is refused: " + self.rooms.refusal)
                 return E_OLD_HELPER, 0
-            apart = self.rooms.who_plays.apart(players + watchers, lshost)
             if apart:
                 line, short, old = self.rooms.who_plays.apart_line(r, apart, lshost)
                 self.rooms.refusal = "%s: %swait a few seconds, or pick another delay choice" % (
@@ -72,6 +77,8 @@ class HostStart:
             self.rooms.changed(r, "the start counts down %.0f s" % START_COUNT_S)
             return 0, len(players)
         r.count_end = None
+        if why:
+            self.rooms.game_settings.fall_back(r, why)
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=lshost,
@@ -95,6 +102,29 @@ class HostStart:
             "; left out: " + ", ".join(self.rooms.name_of(h, r) for h in left) if left else ""))
         self.rooms.our_start.follow(r)
         return 0, len(players)
+
+    def _pressed_again(self, r):
+        """Start while a start stands. Its game's disc asks the host about who is missing; Aether's menu has only Start."""
+        n, missing = sum(1 for h in r.start["plays"] if h), self.rooms.start_loading.missing(r)
+        if r.phase == PH_WAITING and self.L.local["title"] == AETHER_TITLE:
+            if self.L.hid in missing:
+                self.cancel(r, "the host starts again")
+                return self.press()
+            self.decide(DEC_GO)
+        elif missing:
+            line = "Waiting for %s to load" % ", ".join(self.rooms.name_of(h, r) for h in missing)
+            self.L.news.tell(line, line if len(line) <= NEWS_MAX else "Waiting for %d players to load" % len(missing))
+        return 0, n
+
+    def host_left(self, r):
+        """The countdown is over and our Saturn has said goodbye: nobody would answer for this start."""
+        saturn = self.L.presence
+        if not saturn.said_bye or saturn.here or saturn.returning:
+            return False
+        r.count_end = None
+        self.rooms.say(r, "The start stopped: %s is away" % self.rooms.name_of(self.L.hid, r))
+        self.rooms.changed(r, "the countdown ended: our Saturn has hung up")
+        return True
 
     def decide(self, what):
         """Host, while the start waits for consoles that did not load: start without them, wait, or cancel. Arg: how
@@ -130,6 +160,26 @@ class HostStart:
         else:
             return E_BAD_BODY, 0
         return 0, len(missing)
+
+    def cannot_load(self, r, hid, stamp):
+        """Host: that console says it cannot load the start's game. Nobody left to play with: the start is over, else the
+        host is asked now."""
+        st = r.start
+        if r.phase not in (PH_LOADING, PH_WAITING) or not st or st.get("go") or st["stamp"] & 0xFF != stamp or \
+                hid in st["failed"] or hid not in self.rooms.start_loading.included(st):
+            return
+        st["failed"].append(hid)
+        name = self.rooms.name_of(hid, r)
+        line = "%s can't load %s" % (name, r.title or "the game")
+        short = line if len(line) <= NEWS_DISC else "%s can't load the game" % name
+        self.rooms.say(r, short, me_too=False)
+        self.L.news.tell(line, short)
+        left = [h for h in self.rooms.start_loading.included(st) if h not in st["failed"]]
+        if st["kind"] != K_LOCKSTEP or len(left) < 2 or st["lshost"] not in left or not set(left) & set(st["plays"]):
+            self.cancel(r, line)
+        else:
+            self.set_phase(r, PH_WAITING, line + "; the host decides")
+            self.rooms.changed(r)
 
     def say_cancelled(self, r):
         self.rooms.say(r, "%s cancelled the start" % self.rooms.name_of(self.L.hid), me_too=False)

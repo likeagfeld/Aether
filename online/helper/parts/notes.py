@@ -28,10 +28,16 @@ class Notes:
         self.buckets[hid] = (tokens - 1 if ok else tokens, now)
         return ok
 
+    def _room_of(self, hid, room):
+        """The room a note belongs to: a room note goes to its sender's room alone, so that is ours; -1: we have left it.
+        None: the lobby."""
+        r = self.L.rooms.room()
+        return None if not room else r.rid if r is not None and hid in r.members else -1
+
     def _keep(self, hid, text, room):
         self.n += 1
         self.ring.append({"n": self.n, "t": int(self.L.wall()), "id": hid.hex(), "from": self.L.rooms.name_of(hid),
-                          "me": hid == self.L.hid, "room": room, "text": text})
+                          "me": hid == self.L.hid, "room": room, "rid": self._room_of(hid, room), "text": text})
 
     def recipients(self):
         """(peers, room): our room's other members when we are in one, else every linked peer the lobby shows."""
@@ -86,7 +92,9 @@ class Notes:
             log.info("note from %s: %s", self.L.rooms.name_of(p.hid), text)
 
     def view(self):
-        return {"notes": list(self.ring), "notes_dropped": self.dropped}
+        """Only the notes of our own room, or the lobby's when we are in none."""
+        mine = self.L.rooms.mine if self.L.rooms.room() is not None else None
+        return {"notes": [n for n in self.ring if n["rid"] == mine], "notes_dropped": self.dropped}
 
 
 LTD_LAB_SYNC = 0x10         # lab_mode.py's JSON kind of D_LT; a helper without --lab ignores D_LT kinds >= 0x10

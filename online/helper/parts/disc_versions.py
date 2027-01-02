@@ -298,8 +298,18 @@ class RoomVersions:
             return G_CANT
         return G_WAIT if not self._late(r, hid) else G_OLD if status == PK_NONE else G_SILENT
 
+    def lacks(self, r, hid):
+        """The room's game needs the 4 MB cartridge and that player's Saturn has not said that it is in."""
+        g = _room_game(r.title, r.game) if r.game else None
+        if g is None or g[0] not in ROOM_NEEDS:
+            return False
+        p = self.L if hid == self.L.hid else self.L.peers.get(hid)
+        return p is None or not p.ram4
+
     def gate(self, r, hid):
         """Why hid may not take a seat of the room's game (G_*): 0 when it may; G_WAIT: not known yet."""
+        if self.lacks(r, hid):
+            return G_RAM4
         if self.too_far(r, hid):
             return G_PING
         if not self.rows(r.game):
@@ -411,6 +421,7 @@ class RoomVersions:
             G_NO_HOST: ("No answer from " + host,),
             G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
             G_OLD: _old_lines(self.L.rooms.name_of(self.L.hid, r)),
+            G_RAM4: ("You need the 4 MB cartridge",) if self.L.local["game"] else CART_ON_MENU,
             G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
@@ -431,6 +442,7 @@ class RoomVersions:
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
                 G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),
+                G_RAM4: ("%s needs the 4 MB cartridge" % n,),
                 G_NO_HOST: self.own_line(r, G_SILENT) if to_host else ("No answer from " + host,),     # not that member's fault
                 G_OLD_HOST: _old_lines(host),
                 G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
@@ -441,7 +453,7 @@ class RoomVersions:
         """W_CANT_START and W_UPDATE for a member's ROOM row."""
         rows = self.rows(r.game)
         if not rows:
-            return 0
+            return W_CANT_START if self.lacks(r, hid) else 0
         row = self.row(r.game, self.pick_of(hid, r.game)[1])
         return (W_CANT_START if self.gate(r, hid) > 0 else 0) | (W_UPDATE if row and row[3] != "newest" else 0)
 

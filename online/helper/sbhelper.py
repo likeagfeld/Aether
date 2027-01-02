@@ -75,6 +75,7 @@ CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report
 CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
 CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
 CAP_LINKS = 0x2000000       # HELLO, then WELCOME: STATE and ROOM pings carry CONN_* in their top four bits
+CAP_RAM4 = 0x4000000        # HELLO only: the 4 MB RAM cartridge is in (the byte at 0x24FFFFFF is 5C)
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 
@@ -167,6 +168,7 @@ X_NO_MEMORY = 0x80          # ... its helper (an adapter) has no memory for the 
 # INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected. A kind is under 8
 CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
 CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
+HAS_RAM4 = 0x01             # INFO's byte after that line's ms: its Saturn has the 4 MB RAM cartridge (CAP_RAM4)
 CONN_FAST = 0x08            # with CONN_MODEM: its serial line runs at 28,800
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
@@ -274,6 +276,11 @@ LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
 ROOM_FIRST_POLLS = 3            # a menu that calls in while its room's game loads: STATE to one POLL in this many
 RESET_REDIAL_S = 60.0           # a disc that redials this soon after its Saturn fell silent was RESET, not started anew
+HOME_LINE = "Back to Aether's menu"   # a disc Aether's menu started goes home after its start or room: what its player reads,
+HOME_WHY_S = 2.5                # ... this long after the reason,
+HOME_SAY_S = 2.5                # ... and this long before it goes
+HOME_TAKE_S = 15.0              # ... a LOAD of the menu it has not taken by then: it stays
+HOME_MISSED_S = 5.0             # its room plays this long without it: it goes home
 RESET_LOADS = 6                 # POLLs of a RESET disc answered with that LOAD before it keeps its own lobby
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 MYG_UNREAD = 0x02               # ... its card did not answer: what is on it is not known
@@ -475,6 +482,7 @@ LS_SLOW_SAMPLES = 3         # round trips in a row past LS_SLOW_RTT before a lin
 LS_FAST_SAMPLES = 5         # ... and in a row under LS_FAST_RTT before it counts as fast again
 DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input delay mode (the lockstep host acts on it)
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
+DELAY_WORDS = ("Adaptive", "Fixed", "At breaks", "Per player")     # as the Saturn shows them
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
@@ -505,6 +513,7 @@ EDGE_LEND_REST_S = (30.0, 240.0)    # ... a raise for a fast second that was tak
                             # as long each time, until the speed does change
 EDGE_ODD_S = 0.05           # ... a leg's one sample this far past 1.5 times the next longest is left out of its path
 EDGE_CATCH_RUNS = 60        # ... a lowering skips only pads equal to the one before, for at most this many frames
+EDGE_EASE = 3               # ... with a stick in the pad: one run played twice, or left out, in this many frames at most
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
 EDGE_SEAT_CAP = 2           # ... no seat's delay more than this over the median seat's (R11 15:32Z)
@@ -593,6 +602,7 @@ ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often
 RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
+NEWS_DISC = 28              # ... a line this long fits a game disc's room screen
 MIN_PLAYERS = 2             # a lockstep or relay game never starts with fewer (the start's E_NOBODY)
 OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
 NO_MEMORY = ("has no memory for", "have no memory for")
@@ -648,8 +658,13 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("X-MEN VS STREET FIGHTER", 2, K_LOCKSTEP, 2, 6),   # with the 4 MB RAM cartridge
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
-ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
+ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
+# what a game needs beside its disc (games.json "needs"): "ram4", the 4 MB RAM cartridge
+ROOM_NEEDS = {"X-MEN VS STREET FIGHTER": "ram4"}
+# the delay choice a room starts a game with; every other game: Adaptive. Winter Heat and DecAthlete need that one for the
+# player whose turn it is (OwnTurn), WarCraft II's pads are its own protocol
+ROOM_DEFAULT_DELAY = {"SEGA RALLY CHAMP. PLUS": DM_EDGE}
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
 ROOM_GAME_MEMBERS = {"WARCRAFT II": 12}     # its pads are 12 bytes: a small helper has no memory for more of them
@@ -817,14 +832,17 @@ PICK_MAX_S = START_LOAD_S   # ... and one who is not there yet this long
 # why a member may not take a seat (RoomVersions.gate): not known yet; its disc is retired or older than the host's; the
 # host's is; they differ; it was not its stamp; no valid stamp; no answer from the card; not on it; its menu cannot say;
 # no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check;
-# over the room's ping limit
+# over the room's ping limit; its Saturn lacks what the game needs (ROOM_NEEDS)
 (G_BEHIND, G_HOST_BEHIND, G_OTHER, G_BAD, G_NO_STAMP, G_NO_CARD, G_NO_GAME, G_CANT, G_SILENT, G_OLD, G_NO_HOST,
- G_OLD_HOST, G_PING), G_WAIT = range(1, 14), -1
+ G_OLD_HOST, G_PING, G_RAM4), G_WAIT = range(1, 15), -1
+# to a player on a menu, which may not say whether the cartridge is in; the game's disc does
+CART_ON_MENU = ("This game needs the 4 MB cartridge. If yours is in, start the game's disc", "Have the 4 MB cartridge? Start its disc")
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
 RQ_WAIT, RQ_UNWAIT = 7, 8
 RQ_READY, RQ_UNREADY = 9, 10
+RQ_CANNOT = 12              # our Saturn cannot load the start's game (a: the start's stamp, its low byte)
 RQ_ASK = 11                 # is this room still yours? The room, or D_ROOM_NO: that an older host sends too, else nothing
 
 
@@ -1300,6 +1318,7 @@ class Peer:
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
         self.line_ms = 0                # its Saturn's own line there and back, ms; 0: not known
+        self.ram4 = False               # its Saturn has the 4 MB RAM cartridge; False from an older helper
         self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.small_for = 0              # the room's game its X_NO_MEMORY was said of; 0: none
@@ -2419,6 +2438,7 @@ class KnownPeers:
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
         self.was_in_room = None         # when the file last said we were in a room (wall clock)
         self.next_save = links.clock() + SAVE_S
+        self.room_settings = {}         # as a host: title -> what our player chose there (GameSettings)
         self.unsaved = False            # the file waits for the end of a game (save_later)
 
     def load(self):
@@ -2442,6 +2462,7 @@ class KnownPeers:
             dead = d.get("house_lan")
             if isinstance(dead, dict) and isinstance(dead.get("ip"), str) and type(dead.get("t")) in (int, float):
                 self.L.household.dead = (dead["ip"], float(dead["t"]))
+            self.room_settings = GameSettings.load(d.get("room_settings"))
             room = d.get("room")
             if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
                 self.was_in_room = float(room["t"])
@@ -2484,6 +2505,8 @@ class KnownPeers:
             in_room = getattr(self.L, "rooms", None) is not None and self.L.rooms.room() is not None
         if in_room:
             d["room"] = {"t": self.L.wall()}
+        if self.room_settings:
+            d["room_settings"] = GameSettings.saved(self.room_settings)
         if self.L.household.choice != "auto":
             d["house"], d["house_ip"] = self.L.household.choice, self.L.household.ip()
         if self.L.household.dead:
@@ -3791,6 +3814,9 @@ class Links:
         self.save_total = 0             # its size, from the first SAVE_PUT on (0: none, or not known yet)
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
+        self.has_menu = lambda: False   # our Saturn is on a disc that can go back to Aether's menu
+        self.going_home = lambda: False     # ... and is on its way there
+        self.ram4 = False               # our Saturn's last HELLO said that the 4 MB RAM cartridge is in
         self.rooms_client = False       # our Saturn's program shows rooms
         self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
         self.card_unread = False        # that menu says its card did not answer
@@ -3852,6 +3878,7 @@ class Links:
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
         body += bytes([self.conn_of(self.hid), min(255, -(-self.line.ms // 4))])      # and its line, in 4 ms, up
+        body += bytes([HAS_RAM4 if self.ram4 else 0])
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -4164,6 +4191,7 @@ class Links:
             p.ext_port = ext_port or p.ext_port
             p.conn = body[at + 13] if at + 14 <= len(body) else 0
             p.line_ms = body[at + 14] * 4 if at + 15 <= len(body) else 0
+            p.ram4 = bool(at + 16 <= len(body) and body[at + 15] & HAS_RAM4)
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
@@ -4174,6 +4202,7 @@ class Links:
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
             p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn, p.line_ms = None, 0, ABSENT_NEVER, None, 0, 0, 0
+            p.ram4 = False
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         r = self.rooms.room_of(p.hid) if p.xflags & X_NO_MEMORY else None
@@ -4638,7 +4667,7 @@ class LsRelay:
     seat. A source is a console in the session (a seat or a watcher); ports[p] is the source whose pad port p plays
     (None: an idle pad), and may change between any two bundles.
 
-    A local stretch (loc; ROOM_ACTIVE): frames [x, y) are one source's own pad as its console played it at that run,
+    A local stretch (loc; OwnTurn): frames [x, y) are one source's own pad as its console played it at that run,
     every other pad idle. It ends at lim, the furthest that console may have played on its own by then."""
 
     def __init__(self, seats, delay, clock=time.monotonic, width=1, sources=None):
@@ -6138,7 +6167,7 @@ class EdgeSession:
     source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them.
     Sources seats..nsrc-1 are the watching consoles: dropped from frame 0 until a port takes one."""
 
-    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None):
+    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None, stick=False):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
         self.nsrc = min(EDGE_PORT - 1, max(seats, nsrc or 0))   # sources that may decide pads: D_LS_EDGE's `have` count
         self.base = delay
@@ -6159,6 +6188,8 @@ class EdgeSession:
         self.last_run = -1                          # the run it was sampled at
         self.floor = 0                              # our seat's delay at least, whatever the schedule says (EdgeOwn)
         self.behind = None                          # the frame a lowering not yet caught up with landed at
+        self.stick = stick                          # a pad's lower half is a 3D pad's stick: a change of delay is eased
+        self.eased = -EDGE_EASE                     # the last frame that played a run twice or left one out
         self.decided = -1                           # our seat's last decided frame
         self.horizon = EDGE_AHEAD if host else 0
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
@@ -6360,6 +6391,8 @@ class EdgeSession:
                 self.decided, self.last_run = f, -1
                 continue
             r = min(r, f - self.floor)  # a run already played: its pad again
+            if self.stick and 0 <= self.last_run >= r:
+                r = self._hold_back(f)
             if r >= self.own_next:
                 break
             r = self._catch_up(f, r)
@@ -6372,6 +6405,13 @@ class EdgeSession:
             self.decided = f
         self._fill()
 
+    def _hold_back(self, f):
+        """After a raise, the run for frame f with a stick: one played twice every EDGE_EASE frames, so it never stands."""
+        if f - self.eased < EDGE_EASE:
+            return self.last_run + 1
+        self.eased = f
+        return self.last_run
+
     def _catch_up(self, f, r):
         """The run our pad for frame f is sampled at, r by the schedule. After a lowering it runs a little behind: only
         a pad equal to the one before is skipped, so no short press is lost. Every other helper plays what we send."""
@@ -6380,9 +6420,14 @@ class EdgeSession:
             self.behind = None
             return r
         self.behind = f if self.behind is None else self.behind
-        if f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:
+        late = f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT
+        if late and not self.stick:
             return r
-        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q     # one a frame: a hold stays a hold
+        pad = self.mine.get(q, self.last_own)
+        if self.stick and f - self.eased >= EDGE_EASE and (late or pad >> 16 == self.last_own >> 16):
+            self.eased = f              # the same buttons: the stick alone moves two runs on
+            return q + 1
+        return q + 1 if pad == self.last_own else q     # one a frame: a hold stays a hold
 
     def _put(self, s, f, pad):
         if self.have[s] < f < max(self.horizon, self.next_rel) + EDGE_FAR:
@@ -7901,8 +7946,8 @@ class PerPlayer:
 
 
 class OwnTurn:
-    """The one player whose game says that only they compete plays their own pad at once (ROOM_ACTIVE games: Winter
-    Heat, Decathlete); the others see it as it arrives."""
+    """The one player whose game says that only they compete plays their own pad at once; the others see it as it
+    arrives. Its disc decides that (LS_CAP_TURN)."""
 
     def __init__(self, ls):
         self.ls, self.L = ls, ls.L  # type: Lockstep, Links
@@ -7918,11 +7963,10 @@ class OwnTurn:
         self.sent = None                # a seat: the turn report last sent the host
 
     def want(self):
-        """Host: (source, port) of the one player the consoles' games say competes now, in a ROOM_ACTIVE game, or None.
+        """Host: (source, port) of the one player the consoles' games say competes now, or None.
         The report at the latest run counts: a console playing alone is ahead of the rest."""
         r = self.ls.relay
-        if not self.L.active_player or not self.turns or self.ls.leaving.stop is not None or \
-                (_room_game(self.L.view.title_for(self.ls.game), self.ls.game) or (None,))[0] not in ROOM_ACTIVE:
+        if not self.L.active_player or not self.turns or self.ls.leaving.stop is not None:
             return None
         trun, mask = max(self.turns.values())
         mask &= ~LS_TURN_HALF
@@ -9252,7 +9296,7 @@ class Lockstep:
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
             v2 = EDGE_V2 if self.edge_v2 else None
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
-                                    nsrc=nsrc)
+                                    nsrc=nsrc, stick=game_stick(game))
             self.per_player.path_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
                                              bps=self.L.line.bps)
             if self.edge_v2:
@@ -9279,10 +9323,6 @@ class Lockstep:
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
                  "POLL%s", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
                  "we are the host" if self.host else "host %s" % host_hid.hex()[:8], "; " + house if house else "")
-        if self.host and (_room_game(self.L.view.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
-            log.info("lockstep %08X: active player %s: %s", sid, "on" if self.L.active_player else "off",
-                     "the one player competing plays its own pad at once" if self.L.active_player else
-                     "every pad waits for the delay")
 
     def end(self, why, tell=True, over=True):
         self.bundles.flush()
@@ -9698,6 +9738,12 @@ def game_seats(title, game=0):
     return ROOM_ID_SEATS.get(game, seats), kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
+def game_stick(game):
+    """Is the lower half of this game's pads a 3D pad's stick (or a wheel and pedals)?"""
+    g = _room_game(None, game)
+    return g is not None and game_seats(None, game)[2] == 4 and g[0] not in ROOM_NO_STICK
+
+
 def game_members(title, game=0):
     """The most people, watchers too, in a room with this game (or with none)."""
     g = _room_game(title, game)
@@ -10027,8 +10073,18 @@ class RoomVersions:
             return G_CANT
         return G_WAIT if not self._late(r, hid) else G_OLD if status == PK_NONE else G_SILENT
 
+    def lacks(self, r, hid):
+        """The room's game needs the 4 MB cartridge and that player's Saturn has not said that it is in."""
+        g = _room_game(r.title, r.game) if r.game else None
+        if g is None or g[0] not in ROOM_NEEDS:
+            return False
+        p = self.L if hid == self.L.hid else self.L.peers.get(hid)
+        return p is None or not p.ram4
+
     def gate(self, r, hid):
         """Why hid may not take a seat of the room's game (G_*): 0 when it may; G_WAIT: not known yet."""
+        if self.lacks(r, hid):
+            return G_RAM4
         if self.too_far(r, hid):
             return G_PING
         if not self.rows(r.game):
@@ -10140,6 +10196,7 @@ class RoomVersions:
             G_NO_HOST: ("No answer from " + host,),
             G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
             G_OLD: _old_lines(self.L.rooms.name_of(self.L.hid, r)),
+            G_RAM4: ("You need the 4 MB cartridge",) if self.L.local["game"] else CART_ON_MENU,
             G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
@@ -10160,6 +10217,7 @@ class RoomVersions:
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
                 G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),
+                G_RAM4: ("%s needs the 4 MB cartridge" % n,),
                 G_NO_HOST: self.own_line(r, G_SILENT) if to_host else ("No answer from " + host,),     # not that member's fault
                 G_OLD_HOST: _old_lines(host),
                 G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
@@ -10170,7 +10228,7 @@ class RoomVersions:
         """W_CANT_START and W_UPDATE for a member's ROOM row."""
         rows = self.rows(r.game)
         if not rows:
-            return 0
+            return W_CANT_START if self.lacks(r, hid) else 0
         row = self.row(r.game, self.pick_of(hid, r.game)[1])
         return (W_CANT_START if self.gate(r, hid) > 0 else 0) | (W_UPDATE if row and row[3] != "newest" else 0)
 
@@ -10196,6 +10254,8 @@ class Room:
         self.game, self.title = 0, ""
         self.game_t = -1e9              # host: when it was picked
         self.dmode = DM_ADAPTIVE
+        self.early = {}                 # host: settings chosen while there was no game: the first one picked gets them
+        self.instead = None             # host: the delay choice this game could not use (GameSettings)
         self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
         self.seats = [None] * ROOM_SEATS_MAX
         self.members = []               # join order: the first one after the host becomes host when it leaves
@@ -10282,7 +10342,7 @@ def room_pack(r, now):
 
 def start_watch(ask_t):
     """What the room's host keeps beside a start and never sends (HostStart): it asks from ask_t on."""
-    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={})
+    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={}, failed=[])
 
 
 def room_unpack(body, now):
@@ -10398,6 +10458,17 @@ class PlayerNews:
             seq = self.last[0] % 255 + 1        # one sequence per appearance, from the same counter as the news
             self.last, self.need = (seq, "", 0.0, ""), (need, seq)
         return seq, need[1 if short else 0]
+
+    def up(self):
+        """The line our player reads now, for back_to; None: none."""
+        return self.last[1::2] if self.last[0] and self.L.clock() < self.last[2] else None
+
+    def back_to(self, was):
+        """was, which another line took the place of, is read again; None: nothing is."""
+        if was:
+            self.tell(*was)
+        else:
+            self.last = (self.last[0], "", 0.0, "")
 
     def hold(self):
         """Our Saturn goes back to its menu: what just happened waits for the menu's first ROOM?, then NEWS_S more."""
@@ -10568,6 +10639,7 @@ class WhoPlays:
         gates = {h: why for h, why in ((h, V.gate(r, h)) for h in r.members) if why > 0}
         new = [h for h, why in gates.items() if r.gated.get(h) != why]
         r.gated = gates
+        r.ready = [h for h in r.ready if not V.lacks(r, h)]
         if not new:
             return False
         if me in gates:
@@ -10878,7 +10950,7 @@ class HostStart:
         if not r.game:
             return E_NO_GAME, 0
         if r.phase in (PH_LOADING, PH_WAITING):
-            return 0, sum(1 for h in r.start["plays"] if h)     # pressed again: the start already stands
+            return self._pressed_again(r)
         if r.playing:
             return E_PLAYING, 0
         if self.rooms.seating.sit_out(r):
@@ -10903,8 +10975,14 @@ class HostStart:
             return E_NOBODY, 0      # a host alone waits for someone
         me = self.L.hid
         lshost = me if me in players or me in watchers else players[0]
+        why = ""                        # why Per player, the game's default, cannot run
         if kind == K_LOCKSTEP and r.dmode == DM_EDGE:
             old = [h for h in players + watchers if h in self.L.peers and self.L.peers[h].ver < PER_PLAYER_VERSION]
+            apart = None if old else self.rooms.who_plays.apart(players + watchers, lshost)
+            if self.rooms.game_settings.may_fall_back(r):
+                why = "%s needs an update" % self.rooms.name_of(old[0], r) if old else \
+                    self.rooms.who_plays.apart_line(r, apart, lshost)[0] if apart else ""
+                old = apart = None
             if old:
                 names = [self.rooms.name_of(h, r) for h in old]
                 self.rooms.refusal = "%s DreamPi or PC %s too old for Per player: update %s, or pick another delay " \
@@ -10914,7 +10992,6 @@ class HostStart:
                 self.L.news.tell(self.rooms.refusal, r.news[1])
                 self.rooms.changed(r, "the start is refused: " + self.rooms.refusal)
                 return E_OLD_HELPER, 0
-            apart = self.rooms.who_plays.apart(players + watchers, lshost)
             if apart:
                 line, short, old = self.rooms.who_plays.apart_line(r, apart, lshost)
                 self.rooms.refusal = "%s: %swait a few seconds, or pick another delay choice" % (
@@ -10929,6 +11006,8 @@ class HostStart:
             self.rooms.changed(r, "the start counts down %.0f s" % START_COUNT_S)
             return 0, len(players)
         r.count_end = None
+        if why:
+            self.rooms.game_settings.fall_back(r, why)
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=lshost,
@@ -10952,6 +11031,29 @@ class HostStart:
             "; left out: " + ", ".join(self.rooms.name_of(h, r) for h in left) if left else ""))
         self.rooms.our_start.follow(r)
         return 0, len(players)
+
+    def _pressed_again(self, r):
+        """Start while a start stands. Its game's disc asks the host about who is missing; Aether's menu has only Start."""
+        n, missing = sum(1 for h in r.start["plays"] if h), self.rooms.start_loading.missing(r)
+        if r.phase == PH_WAITING and self.L.local["title"] == AETHER_TITLE:
+            if self.L.hid in missing:
+                self.cancel(r, "the host starts again")
+                return self.press()
+            self.decide(DEC_GO)
+        elif missing:
+            line = "Waiting for %s to load" % ", ".join(self.rooms.name_of(h, r) for h in missing)
+            self.L.news.tell(line, line if len(line) <= NEWS_MAX else "Waiting for %d players to load" % len(missing))
+        return 0, n
+
+    def host_left(self, r):
+        """The countdown is over and our Saturn has said goodbye: nobody would answer for this start."""
+        saturn = self.L.presence
+        if not saturn.said_bye or saturn.here or saturn.returning:
+            return False
+        r.count_end = None
+        self.rooms.say(r, "The start stopped: %s is away" % self.rooms.name_of(self.L.hid, r))
+        self.rooms.changed(r, "the countdown ended: our Saturn has hung up")
+        return True
 
     def decide(self, what):
         """Host, while the start waits for consoles that did not load: start without them, wait, or cancel. Arg: how
@@ -10987,6 +11089,26 @@ class HostStart:
         else:
             return E_BAD_BODY, 0
         return 0, len(missing)
+
+    def cannot_load(self, r, hid, stamp):
+        """Host: that console says it cannot load the start's game. Nobody left to play with: the start is over, else the
+        host is asked now."""
+        st = r.start
+        if r.phase not in (PH_LOADING, PH_WAITING) or not st or st.get("go") or st["stamp"] & 0xFF != stamp or \
+                hid in st["failed"] or hid not in self.rooms.start_loading.included(st):
+            return
+        st["failed"].append(hid)
+        name = self.rooms.name_of(hid, r)
+        line = "%s can't load %s" % (name, r.title or "the game")
+        short = line if len(line) <= NEWS_DISC else "%s can't load the game" % name
+        self.rooms.say(r, short, me_too=False)
+        self.L.news.tell(line, short)
+        left = [h for h in self.rooms.start_loading.included(st) if h not in st["failed"]]
+        if st["kind"] != K_LOCKSTEP or len(left) < 2 or st["lshost"] not in left or not set(left) & set(st["plays"]):
+            self.cancel(r, line)
+        else:
+            self.set_phase(r, PH_WAITING, line + "; the host decides")
+            self.rooms.changed(r)
 
     def say_cancelled(self, r):
         self.rooms.say(r, "%s cancelled the start" % self.rooms.name_of(self.L.hid), me_too=False)
@@ -11222,6 +11344,10 @@ class OurStart:
             if old is None:
                 return                  # nothing loads yet: its next D_ROOM is looked at again
         self.done[r.rid] = st["stamp"]
+        if me in self.rooms.start_loading.included(st) and self.L.versions.lacks(r, me):    # its host does not know the need
+            self.L.news.tell(*self.L.versions.own_line(r, G_RAM4))
+            self.rooms.messages.ask(r, RQ_CANNOT, st["stamp"] & 0xFF)
+            return
         if me not in st["plays"] and me not in st["watchers"]:
             self.L.lists.end_wait(me)
             if me in r.members and self.rooms.who_plays.why_me():
@@ -11277,8 +11403,28 @@ class OurStart:
             L._info_all()
         self.mate = None
         self.on_unstart(game)
-        if back and L.versions.rows(game) and not L.rooms_client:   # a Lite disc's own screen is the room
+        if back and (L.has_menu() or L.versions.rows(game) and not L.rooms_client):     # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
+
+    def cannot_load(self):
+        """Our Saturn cannot load the start's game: the room's host hears it."""
+        r = self.rooms.room()
+        if r is None or not self.current or self.current[0] != r.rid:
+            return
+        stamp = self.current[1] & 0xFF
+        if r.host == self.L.hid:
+            self.rooms.host_start.cannot_load(r, r.host, stamp)
+        else:
+            self.rooms.messages.ask(r, RQ_CANNOT, stamp)
+
+    def came_back(self):
+        """Our Saturn went to load the start's game and is on Aether's menu again, which asks its player nothing: a start
+        of our room ends."""
+        r = self.rooms.room()
+        if r is not None and r.host == self.L.hid and r.phase in (PH_LOADING, PH_WAITING) and \
+                self.current and self.current[:2] == (r.rid, r.start["stamp"]):
+            self.rooms.say(r, "%s's disc did not load" % self.rooms.name_of(r.host, r))
+            self.rooms.host_start.cancel(r, "our Saturn came back without the game")
 
     def sync(self, st):
         """The lockstep session a start set up follows the start's changes (a member left, the host said go)."""
@@ -11554,6 +11700,8 @@ class RoomMessages:
             err = self.rooms.mark_ready(r, p.hid, op == RQ_READY)
             if err:
                 self._refuse(p, rid, op, err)
+        elif op == RQ_CANNOT:
+            self.rooms.host_start.cannot_load(r, p.hid, a)
         elif r.playing and op in (RQ_TAKE, RQ_DETACH):
             self._refuse(p, rid, op, self.rooms.host_start.busy(r))
         elif op == RQ_TAKE:
@@ -11872,7 +12020,7 @@ class RoomScreen:
             code = self.rooms.note[0] if self.L.clock() < self.rooms.note[1] else 0
             return struct.pack(">BBIBBBB", 0, 0, 0, 0, SEAT_NONE, 0, code)
         me = self.L.hid
-        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing else 0) | RF_MINE |
+        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing and not self.L.going_home() else 0) | RF_MINE |
               (RF_HOST if r.host == me else 0))
         seat = self._seat_shown(r, r.seat_of(me))
         host = self.idx(r.host)
@@ -11890,7 +12038,7 @@ class RoomScreen:
             return bytes([PH_IDLE, 0]) + news + bytes([0xFF, DM_ADAPTIVE])
         nxt = self.rooms.next_host(r)
         nxt = self.idx(nxt) if nxt is not None else None
-        tail = (bytes([r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
+        tail = (bytes([PH_IDLE if self.L.going_home() else r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
                 bytes([0xFF if nxt is None else nxt, r.dmode]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail
@@ -11909,7 +12057,11 @@ class RoomScreen:
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
-        return tail + bytes([r.ping_max // 10]) if self.L.links_client else tail       # then the ping limit
+        if not self.L.links_client:
+            return tail
+        # then the ping limit, and the game's default delay choice (DM_*, 0xFF: none)
+        default = self.rooms.game_settings.default_mode(r)
+        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default])
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
@@ -11984,9 +12136,9 @@ class RoomUpkeep:
         if r.rid not in self.rooms.by_id:
             return
         r.invites = [h for h in r.invites if self.rooms.linked(h)]
-        if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r):
+        if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r) | self.rooms.game_settings.restore(r):
             self.rooms.changed(r)
-        over = r.count_end is not None and now >= r.count_end
+        over = r.count_end is not None and now >= r.count_end and not self.rooms.host_start.host_left(r)
         if over:
             for h in r.members:
                 self.L.lists.end_wait(h)
@@ -12029,7 +12181,7 @@ class RoomUpkeep:
         cur = self.rooms.our_start.current
         if cur and cur[0] == r.rid and r.phase in (PH_LOADING, PH_WAITING) and r.expires is not None and \
                 now >= r.expires + ROOM_LOST_S:
-            self.rooms.our_start.end("the start lapsed")
+            self.rooms.our_start.end("the start lapsed", back=True)
         if self.rooms.messages.host_here(r, now):
             if r.rid == self.rooms.mine:
                 self.rooms.messages.ask_for_room(r, now)
@@ -12117,6 +12269,95 @@ class RoomUpkeep:
                          "Helper restarted: join the room again")
 
 
+class GameSettings:
+    """A room's Delay and Ping limit, by its game: what its host last chose there, else the game's default. Kept in the host's
+    own state file by the game's title, so a new disc of it finds them."""
+
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
+
+    @staticmethod
+    def _key(r):
+        g = _room_game(r.title, r.game)
+        return g[0] if g else "%08X" % r.game
+
+    @staticmethod
+    def default_mode(r):
+        """The game's default delay choice; None: no game, or one without delay choices (a relay game)."""
+        g = _room_game(r.title, r.game) if r.game else None
+        return ROOM_DEFAULT_DELAY.get(g[0], DM_ADAPTIVE) if g and g[2] == K_LOCKSTEP else None
+
+    def picked(self, r):
+        """Host: the room has another game. The line that says what changed with it, or ""."""
+        if not r.game:
+            return ""
+        was, default = (r.dmode, r.ping_max), self.default_mode(r)
+        early, r.early = r.early, {}
+        for what, value in early.items():
+            self._keep(r, what, value)
+        mine = self.L.known.room_settings.get(self._key(r), {})
+        r.instead = None
+        r.dmode = mine.get("delay", DM_ADAPTIVE if default is None else default)
+        r.ping_max = mine.get("ping", 0)
+        delay = DELAY_WORDS[r.dmode] if r.dmode != was[0] and default is not None else ""
+        ping = "" if r.ping_max == was[1] else "ping limit %d ms" % r.ping_max if r.ping_max else "no ping limit"
+        if delay and ping:
+            return "%s, %s" % (delay, ping)
+        return "%s for this game: %s" % (("Delay", delay) if delay else ("Ping limit", ping[11:] or "off")) if delay or ping else ""
+
+    def chose(self, r, what, value):
+        """Host: our player chose the room's delay or ping limit."""
+        if not r.game:
+            r.early[what] = value
+            return
+        self._keep(r, what, value)
+        self.L.known.save_later()
+        default = self.default_mode(r)
+        if what == "delay" and default is not None:
+            self.L.news.tell("Default here: " + DELAY_WORDS[default])
+
+    def _keep(self, r, what, value):
+        """A choice that is the default is not kept: a default that changes later is then theirs too."""
+        kept = self.L.known.room_settings
+        mine = kept.setdefault(self._key(r), {})
+        mine.pop(what, None)
+        if value != (self.default_mode(r) if what == "delay" else 0):
+            mine[what] = value
+        if not mine:
+            del kept[self._key(r)]
+
+    def may_fall_back(self, r):
+        """Per player is this game's default, not a choice: where it cannot run, the game runs in Adaptive."""
+        return r.dmode == DM_EDGE == self.default_mode(r)
+
+    def fall_back(self, r, why):
+        r.instead, r.dmode = r.dmode, DM_ADAPTIVE
+        self.rooms.say(r, "This game runs in Adaptive", me_too=False)
+        self.L.news.tell("This game runs in Adaptive: " + why, "This game runs in Adaptive")
+
+    def restore(self, r):
+        """Host, between games: the delay choice a start could not use is back. True when it was."""
+        if r.instead is None or r.phase != PH_IDLE:
+            return False
+        r.dmode, r.instead = r.instead, None
+        return True
+
+    @staticmethod
+    def load(saved):
+        """What the state file holds, as far as it makes sense: {title: {"delay": DM_*, "ping": ms}}."""
+        out = {}
+        for title, v in saved.items() if isinstance(saved, dict) else ():
+            v = v if isinstance(v, dict) else {}
+            mine = {"delay": DELAY_MODES.index(v["delay"])} if v.get("delay") in DELAY_MODES else {}
+            if v.get("ping") in PING_LIMITS[1:]:
+                mine["ping"] = v["ping"]
+            if mine:
+                out[title] = mine
+        return out
+
+    @staticmethod
+    def saved(settings):
+        return {t: dict(v, delay=DELAY_MODES[v["delay"]]) if "delay" in v else v for t, v in settings.items()}
 class Rooms:
     """The rooms this helper knows, the one its player is in, and what the player does with them: the Saturn's ROOM_DO and
     the page call the same methods, which return (error, arg). Everything else of a room is in one of the parts."""
@@ -12128,6 +12369,7 @@ class Rooms:
         self.host_start = HostStart(self)
         self.start_loading = StartLoading(self)
         self.our_start = OurStart(self)
+        self.game_settings = GameSettings(self)
         self.live_ports = LivePorts(self)
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
@@ -12136,6 +12378,7 @@ class Rooms:
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
+        self.walked_out = None      # the last room our player left
         self.refusal = ""    # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
         self.asked = None  # type: list  # [rid, seat, when, seen in the host's copy]: our seat request
         self.title_of = lambda game: ""
@@ -12352,7 +12595,7 @@ class Rooms:
         if r is None:
             return E_NO_ROOM, 0
         self.our_start.end("we left the room")
-        self.mine = None
+        self.mine, self.walked_out = None, r.rid
         self.our_start.mate = None
         if r.host == self.L.hid:
             self.remove(r, self.L.hid, "the host left")
@@ -12422,12 +12665,16 @@ class Rooms:
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self.host_start.cancel(r, "the host picked another game", send=False)
-        r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
+        new = game != r.game
+        r.game, r.game_t = game, self.L.clock() if new else r.game_t
         r.title = title if title is not None else (self.title_of(game) or self.L.view.title_for(game) or "")
         self.seating.resize(r, self.seating.room_seats(r))
         moves = self.seating.seat_owners(r)
         if moves:
             self.say(r, ", ".join("%s to P%d" % (self.name_of(h, r), s + 1) for h, s in moves) + ": has the game")
+        line = self.game_settings.picked(r) if new else ""
+        if line and not moves:
+            self.say(r, line)
         self.seating.sit_out(r)
         self.changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
         return 0, 0
@@ -12442,6 +12689,7 @@ class Rooms:
         if r.ping_max != tens * 10:
             r.ping_max = tens * 10
             self.changed(r, "ping limit %s" % (r.ping_max or "off"))
+            self.game_settings.chose(r, "ping", r.ping_max)
         return 0, tens
 
     def set_delay_mode(self, mode):
@@ -12457,9 +12705,10 @@ class Rooms:
             ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)
         elif ls is not None and ls.host_delay.live:
             ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
-        if r.dmode != mode:
-            r.dmode = mode
+        if r.dmode != mode or r.instead is not None:
+            r.dmode, r.instead = mode, None
             self.changed(r, "input delay %s" % DELAY_MODES[mode])
+            self.game_settings.chose(r, "delay", mode)
         return 0, mode
 
     def set_private(self, private):
@@ -12584,6 +12833,8 @@ class Rooms:
             return self.host_start.busy(r)
         if yes == (hid in r.ready):
             return 0
+        if yes and self.L.versions.lacks(r, hid):
+            return self.who_plays.refuse_seat(r, (hid, G_RAM4))
         if yes:
             r.ready.append(hid)
         else:
@@ -13712,10 +13963,16 @@ class Notes:
         self.buckets[hid] = (tokens - 1 if ok else tokens, now)
         return ok
 
+    def _room_of(self, hid, room):
+        """The room a note belongs to: a room note goes to its sender's room alone, so that is ours; -1: we have left it.
+        None: the lobby."""
+        r = self.L.rooms.room()
+        return None if not room else r.rid if r is not None and hid in r.members else -1
+
     def _keep(self, hid, text, room):
         self.n += 1
         self.ring.append({"n": self.n, "t": int(self.L.wall()), "id": hid.hex(), "from": self.L.rooms.name_of(hid),
-                          "me": hid == self.L.hid, "room": room, "text": text})
+                          "me": hid == self.L.hid, "room": room, "rid": self._room_of(hid, room), "text": text})
 
     def recipients(self):
         """(peers, room): our room's other members when we are in one, else every linked peer the lobby shows."""
@@ -13770,7 +14027,9 @@ class Notes:
             log.info("note from %s: %s", self.L.rooms.name_of(p.hid), text)
 
     def view(self):
-        return {"notes": list(self.ring), "notes_dropped": self.dropped}
+        """Only the notes of our own room, or the lobby's when we are in none."""
+        mine = self.L.rooms.mine if self.L.rooms.room() is not None else None
+        return {"notes": [n for n in self.ring if n["rid"] == mine], "notes_dropped": self.dropped}
 
 
 LTD_LAB_SYNC = 0x10         # lab_mode.py's JSON kind of D_LT; a helper without --lab ignores D_LT kinds >= 0x10
@@ -14216,6 +14475,7 @@ class DiscLaunch:
 
     def start_ended(self, game):
         """The room's start for game ended before it began here: a load not sent yet stays unsent."""
+        self.helper.trip.start_ended(game)
         if self.at is not None and not self.lobby:
             self.at = None
             log.info("start of %08X ended: its load is cancelled", game)
@@ -14304,20 +14564,13 @@ class DiscLaunch:
     def start_cancelled(self, game, why):
         """A room's start ended before our Saturn's GO (its window, the host, START_EXPIRE_S): a Saturn already on that
         game's disc goes back to the room as after its game (#20), not left in its switchboard: a MiSTer loads the lobby
-        disc; a Satiator's switchboard gets LOAD of the menu on its next POLL, or after HELLO when its late GO is
-        refused."""
+        disc; one that Aether's menu started goes back to it (MenuTrip)."""
         L = self.links
         if not (game and game == self.helper.game and L.local["where"] == W_SWITCHBOARD):
             return
         if self.leave_to_room():
             L.presence.set_returning(True)
-        elif self.helper.saturn_caps & CAP_MENU_RETURN and (self.helper.loads.from_menu
-                                                            or self.helper.saturn_caps & CAP_LOADS_DISCS):
-            L.presence.set_returning(True)
-            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
-            log.info("start of %08X ended before our Saturn's GO (%s): its switchboard returns to the menu (LOAD)",
-                     game, why)
-        else:
+        elif not self.helper.trip.begin() and not self.helper.trip.can():
             log.info("start of %08X ended before our Saturn's GO (%s): nothing here can send it back to the room",
                      game, why)
 
@@ -14453,9 +14706,11 @@ class SaturnLoads:
         if self.next_load and self.next_load[0] == game:
             self.next_load = None
         L = self.links
+        self.helper.trip.on_loading(game)
         if game == LOBBY_PICK:
             self.menu_disc, call["was_reset"] = None, False     # sent back once: if it comes back, it stays
             if L:
+                self.helper.trip.taken()
                 L.news.hold()
             self.return_sent = call["returning"] = True
             log.info("LOADING the menu: our Saturn goes back to the menu that launched its disc (%s)",
@@ -14465,6 +14720,7 @@ class SaturnLoads:
             log.info("LOADING %08X: the Saturn cannot load it", game)
             if L and L.partner.want == game:
                 L.partner.drop("our Saturn cannot load it")
+                L.rooms.our_start.cannot_load()
             if self.helper.pick == game:
                 self.helper.set_pick(0)
             return self.helper.ok(seq)
@@ -14516,6 +14772,147 @@ class SaturnLoads:
                 self.links.news.tell("Reset pressed: back to the room")
 
 
+class MenuTrip:
+    """Our Saturn is on a game's disc that Aether's menu started, and its start, or its room, is over: its player reads why and
+    where it goes, then it is told to load the menu. Once: a menu that does not load leaves it on the disc."""
+
+    def __init__(self, helper):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
+        self.say_t = self.load_t = None     # when the line is said, and when the LOAD goes out after it
+        self.out = False                    # it goes because it is in no room any more
+        self.told = None                    # when the LOAD went out, until our Saturn took it
+        self.before = None                  # the news our line took the place of: it waits for the menu
+        self.failed = False                 # the menu did not load from this disc
+        self.loaded_for = 0                 # the game a room's start had our Saturn load, until it is there
+        self.reason = None                  # ... and the news as that start ended meanwhile
+        self.room = None                    # the room we were in at the last look
+        self.missed_t = None                # since when the room plays without us
+
+    def can(self):
+        h, L = self.helper, self.links
+        return bool(L and h.game and not h.lab and not self.failed and L.presence.here and not L.presence.said_bye and
+                    L.local["where"] == W_SWITCHBOARD and h.saturn_caps & CAP_MENU_RETURN and
+                    (h.loads.from_menu or h.saturn_caps & CAP_LOADS_DISCS))
+
+    def begin(self, reason="", out=False):
+        """reason: why, when nobody has said it yet. False: there is no menu to go to, or it is on its way already."""
+        if not self.can() or self._going():
+            return False
+        L, now = self.links, self.helper.clock()
+        if reason:
+            L.news.tell(reason)
+        self.out = out
+        self.say_t = now if out and not reason else now + HOME_WHY_S
+        log.info("%08X: its start or room is over; our Saturn goes back to the menu that started it", self.helper.game)
+        return True
+
+    def on_way(self):
+        """The disc is to show our lines: it shows no news while its room starts or plays."""
+        return self.say_t is not None or self.load_t is not None or self.told is not None
+
+    def _going(self):
+        return self.on_way() or \
+            self.links.presence.returning or self.helper.loads.next_load == (LOBBY_PICK, LOAD_RETURN)
+
+    def stop(self):
+        self.say_t = self.load_t = self.told = None
+
+    def _stays(self):
+        """Why it stays on this disc after all, or None."""
+        L, game = self.links, self.helper.game
+        cur = L.rooms.our_start.current
+        if not self.can():
+            return "it is not there any more"
+        if cur and cur[2] == game or L.partner.want == game:
+            return "a start for this disc"
+        if L.ls is not None and L.ls.sid is not None or L.relay.patch is not None:
+            return "its game"
+        return "it is in a room again" if self.out and L.rooms.mine is not None else None
+
+    def _waits(self, now):
+        """A start for this disc may come at once: its countdown runs; or the answer of a room it asked to join."""
+        r, ask = self.links.rooms.room(), self.links.rooms.messages.joining
+        return r is None and ask is not None and now < ask[1] or \
+            r is not None and r.game == self.helper.game and r.count_end is not None and now < r.count_end + HOME_WHY_S
+
+    def tick(self, now):
+        if not self.links:
+            return
+        self._look(now)
+        if self.told is not None and now >= self.told + HOME_TAKE_S:
+            self.helper.loads.next_load = None
+            self._did_not("our Saturn did not take the LOAD of its menu")
+        if self.say_t is None and self.load_t is None:
+            return
+        why = self._stays()
+        if why:
+            log.info("our Saturn stays on %08X: %s", self.helper.game, why)
+            self.stop()
+        elif self._waits(now):
+            self.say_t, self.load_t = max(now, self.say_t or 0.0), None
+        elif self.say_t is not None and now >= self.say_t:
+            up = self.links.news.up()
+            self.before = self.before if up and up[0] == HOME_LINE else up
+            self.links.news.tell(HOME_LINE)
+            self.say_t, self.load_t = None, now + HOME_SAY_S
+        elif self.load_t is not None and now >= self.load_t:
+            self.load_t, self.told = None, now
+            self.helper.loads.return_sent = False
+            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
+            self.links.presence.set_returning(True)
+
+    def _look(self, now):
+        """Whether we are out of our room, or it plays without us."""
+        L, R = self.links, self.links.rooms
+        was, self.room = self.room, R.mine
+        if was is not None and R.mine is None:
+            self.begin("" if R.walked_out == was else "You are out of the room" if was in R.by_id else "The room has closed",
+                       out=True)
+        cur, r = R.our_start.current, R.room()
+        missed = cur and r is not None and cur[0] == r.rid and cur[2] == self.helper.game and r.phase == PH_PLAYING and \
+            r.start and r.start["kind"] == K_LOCKSTEP and (L.ls is None or L.ls.sid is None) and self.can()
+        self.missed_t = (self.missed_t or now) if missed else None
+        if missed and now - self.missed_t >= HOME_MISSED_S:
+            R.our_start.end("it runs without our Saturn")
+            self.begin("The game began without you")
+
+    def taken(self):
+        """LOADING: it goes. The menu shows the news from before our line."""
+        if self.told is None:
+            return
+        self.told = None
+        self.links.news.back_to(self.before)
+        self.before = None
+
+    def on_loading(self, game):
+        cur = self.links.rooms.our_start.current if self.links else None
+        self.loaded_for, self.reason = game if cur and cur[2] == game else 0, None
+
+    def start_ended(self, game):
+        if self.loaded_for == game:
+            self.reason = self.links.news.up()
+
+    def on_hello(self, came_back):
+        """came_back: it had gone to load its menu."""
+        game, loaded_for, self.loaded_for = self.helper.game, self.loaded_for, 0
+        if not game:
+            self.failed = False
+            return self.stop()
+        if came_back and not self.failed:
+            self._did_not("the menu did not load")
+        elif loaded_for == game and not self._stays():
+            self.links.news.tell(*self.reason or ("The start was cancelled",))
+            self.begin()
+
+    def _did_not(self, why):
+        log.info("%s: it stays on %08X", why, self.helper.game)
+        self.stop()
+        self.failed = True
+        self.links.presence.set_returning(False)
+        self.links.news.tell("The menu didn't load")
+
+    def next_due(self):
+        return [t for t in (self.say_t, self.load_t, self.told and self.told + HOME_TAKE_S) if t is not None]
 class SaveRequests:
     """Our Saturn's saves over the call: its own for a game it may host (SAVE_PUT, SAVE_ZPUT), and the shared one of the
     game about to start (SAVE?, SAVE_ZQ)."""
@@ -14812,6 +15209,7 @@ class SaturnHello:
             self._tell_links(ver, caps)
         was = call.pop("relay_game", 0)
         name = self.helper.player.load()
+        came_back = self.helper.loads.return_sent and bool(self.links) and self.links.presence.returning
         returning = self.helper.launch.lobby if self.helper.launch.at is not None else 0
         self._start_afresh()
         if self.links:
@@ -14820,6 +15218,8 @@ class SaturnHello:
             self.helper.launch.game_over(returning, "its switchboard came back")
         self.helper.in_hello = False
         self._what_it_loads(caps)
+        if self.links:
+            self.helper.trip.on_hello(came_back)
         # lab mode hook (helper/lab_mode.py): a game step answers the front with T_LOAD (lab_game.py)
         if self.helper.lab:
             self.helper.lab.on_hello(caps, self.helper.game)
@@ -14831,6 +15231,7 @@ class SaturnHello:
     def _tell_links(self, ver, caps):
         """What this program shows of the others."""
         self.links.rooms_client = bool(caps & CAP_ROOMS)
+        self.links.ram4 = bool(caps & CAP_RAM4)
         self.links.pings_client = bool(caps & CAP_PINGS) or self.helper.title == AETHER_TITLE
         self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
         self.links.presence.slow_back = bool(self.helper.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
@@ -14873,6 +15274,8 @@ class SaturnHello:
             if self.helper.loads.loaded_t == L.partner.want_t:
                 log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                          L.partner.want, self.helper.game)
+                if not self.helper.game and not (L.ls and L.ls.boot.reloading()):
+                    L.rooms.our_start.came_back()
             else:
                 self.helper.loads.next_load = (L.partner.want, LOAD_PARTNER)
                 log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.partner.want)
@@ -14939,6 +15342,7 @@ class Helper:
         self.our_games = OurGames(self)
         self.launch = DiscLaunch(self)
         self.loads = SaturnLoads(self)
+        self.trip = MenuTrip(self)
         self.saves = SaveRequests(self)
         self.room_requests = RoomRequests(self)
         self.hello = SaturnHello(self)
@@ -14967,6 +15371,7 @@ class Helper:
             links.hook_reset = self.launch.hook_resets
             links.leave_to_room = self.launch.leave_to_room
             links.start_cancelled = self.launch.start_cancelled
+            links.has_menu, links.going_home = self.trip.can, self.trip.on_way
             links.retry_boot = self.launch.retry_boot
             links.games_source = self.our_games.source
             links.file_ids = self.our_games.file_ids
@@ -14992,7 +15397,7 @@ class Helper:
             self.links.set_local(pick=game)
 
     def next_due(self):
-        due = [t for t in (self.launch.at, self.pick_until, self.loads.until) if t is not None]
+        due = [t for t in (self.launch.at, self.pick_until, self.loads.until) if t is not None] + self.trip.next_due()
         lt = self.lt.next_due()
         if lt is not None:
             due.append(self.clock() + lt)
@@ -15006,6 +15411,7 @@ class Helper:
     def tick(self):
         now = self.clock()
         self.lt.tick()
+        self.trip.tick(now)
         if self.lab:  # lab mode hook (helper/lab_mode.py)
             self.lab.tick()
         if self.agent_notes:
@@ -15485,6 +15891,7 @@ class Companion:
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
                "delay_mode": DELAY_MODES[r.dmode],
+               "delay_default": dict(enumerate(DELAY_MODES)).get(R.game_settings.default_mode(r)),
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
@@ -15982,6 +16389,7 @@ button:disabled{opacity:.45;cursor:default}
 button.go:disabled{background:#262d42;border-color:#3a4360;color:var(--dim);opacity:1}
 .big{width:100%;margin-top:8px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.bar button{flex:1}
+.bar.delays{display:grid;grid-template-columns:1fr 1fr}.delays button.dflt::after{content:"default";display:block;font-size:12px;font-weight:400;opacity:.75}
 .bar button.fit{flex:0 0 auto;white-space:nowrap}.bar .sub{flex:1 1 160px;align-self:center}
 button.seat{padding:0;min-width:46px;min-height:46px;border:0;color:var(--fg)}
 .prompt{background:#463710;border-color:var(--warn);color:#f3cd6c}
@@ -16098,7 +16506,7 @@ function renderSwitch(r) {
   return h;
 }
 
-const DELAY_NAME = {adaptive: "Adaptive", fixed: "Fixed", breaks: "Change only at breaks", edge: "Per player"};
+const DELAY_NAME = {adaptive: "Adaptive", fixed: "Fixed", breaks: "At breaks", edge: "Per player"};
 const DELAY_HELP = {
   adaptive: "The delay goes up when the line slows down and comes back down after.",
   fixed: "Measured in the first minute of the game, then kept: on a slow line the game slows down instead.",
@@ -16175,7 +16583,7 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
+    if (host) h += `<div class="bar delays">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, (m === r.delay_mode ? "pri" : "") + (m === r.delay_default ? " dflt" : ""))).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;
@@ -17776,8 +18184,8 @@ def build_parser():
                     help="log what our Saturn last sent when it goes silent for %.0f s in a game (default on; it only "
                          "logs)" % LS_SILENT_LOG_S)
     ap.add_argument("--active-player", choices=("on", "off"), default=os.environ.get("SBHELPER_ACTIVE_PLAYER", "on"),
-                    help="as a room's lockstep host: the one player competing plays its own pad at once (%s; default "
-                         "on). off: every pad waits for the room's delay" % ", ".join(ROOM_ACTIVE))
+                    help="as a room's lockstep host: the one player competing plays its own pad at once, in "
+                         "a game whose disc says who that is (default on). off: every pad waits for the room's delay")
     ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
                     help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
                          "line appended to %s beside the state file; what a linked helper sends is appended to %s). "

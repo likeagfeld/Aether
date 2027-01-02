@@ -9,6 +9,7 @@ class Rooms:
         self.host_start = HostStart(self)
         self.start_loading = StartLoading(self)
         self.our_start = OurStart(self)
+        self.game_settings = GameSettings(self)
         self.live_ports = LivePorts(self)
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
@@ -17,6 +18,7 @@ class Rooms:
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
+        self.walked_out = None      # the last room our player left
         self.refusal = ""    # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
         self.asked = None  # type: list  # [rid, seat, when, seen in the host's copy]: our seat request
         self.title_of = lambda game: ""
@@ -233,7 +235,7 @@ class Rooms:
         if r is None:
             return E_NO_ROOM, 0
         self.our_start.end("we left the room")
-        self.mine = None
+        self.mine, self.walked_out = None, r.rid
         self.our_start.mate = None
         if r.host == self.L.hid:
             self.remove(r, self.L.hid, "the host left")
@@ -303,12 +305,16 @@ class Rooms:
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self.host_start.cancel(r, "the host picked another game", send=False)
-        r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
+        new = game != r.game
+        r.game, r.game_t = game, self.L.clock() if new else r.game_t
         r.title = title if title is not None else (self.title_of(game) or self.L.view.title_for(game) or "")
         self.seating.resize(r, self.seating.room_seats(r))
         moves = self.seating.seat_owners(r)
         if moves:
             self.say(r, ", ".join("%s to P%d" % (self.name_of(h, r), s + 1) for h, s in moves) + ": has the game")
+        line = self.game_settings.picked(r) if new else ""
+        if line and not moves:
+            self.say(r, line)
         self.seating.sit_out(r)
         self.changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
         return 0, 0
@@ -323,6 +329,7 @@ class Rooms:
         if r.ping_max != tens * 10:
             r.ping_max = tens * 10
             self.changed(r, "ping limit %s" % (r.ping_max or "off"))
+            self.game_settings.chose(r, "ping", r.ping_max)
         return 0, tens
 
     def set_delay_mode(self, mode):
@@ -338,9 +345,10 @@ class Rooms:
             ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)
         elif ls is not None and ls.host_delay.live:
             ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
-        if r.dmode != mode:
-            r.dmode = mode
+        if r.dmode != mode or r.instead is not None:
+            r.dmode, r.instead = mode, None
             self.changed(r, "input delay %s" % DELAY_MODES[mode])
+            self.game_settings.chose(r, "delay", mode)
         return 0, mode
 
     def set_private(self, private):
@@ -465,6 +473,8 @@ class Rooms:
             return self.host_start.busy(r)
         if yes == (hid in r.ready):
             return 0
+        if yes and self.L.versions.lacks(r, hid):
+            return self.who_plays.refuse_seat(r, (hid, G_RAM4))
         if yes:
             r.ready.append(hid)
         else:

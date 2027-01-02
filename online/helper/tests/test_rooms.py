@@ -14,6 +14,7 @@ from unittest import mock
 import test_e2e
 import test_games
 import test_lobby
+import trip_time
 from test_lockstep import LsSaturn, pad_of
 
 sb = test_lobby.sb
@@ -157,7 +158,6 @@ class Basics(Rooms):
         self.assertNotIn(c.hid, st["watchers"])
         self.advance(1.0)
         self.assertEqual((b.partner.want, c.partner.want), (BM, 0))
-
 
     def test_the_saturns_room_gen_moves_on_at_every_change(self):
         a, = self.group("A")
@@ -2600,7 +2600,7 @@ class StartWindow(Rooms):
         self.assertEqual(len(body) - 5, 40)
 
     def back_in_room(self, h):
-        t, body = self.ask(h, sb.T_POLL, b"\0\0")
+        t, body = self.ask(trip_time.over(self, h), sb.T_POLL, b"\0\0")
         self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (sb.LOBBY_PICK, sb.LOAD_RETURN)))
 
     def test_a_start_cancelled_mid_download_sends_a_late_go_back_to_the_room(self):

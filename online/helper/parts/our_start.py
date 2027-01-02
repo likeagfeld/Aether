@@ -23,6 +23,10 @@ class OurStart:
             if old is None:
                 return                  # nothing loads yet: its next D_ROOM is looked at again
         self.done[r.rid] = st["stamp"]
+        if me in self.rooms.start_loading.included(st) and self.L.versions.lacks(r, me):    # its host does not know the need
+            self.L.news.tell(*self.L.versions.own_line(r, G_RAM4))
+            self.rooms.messages.ask(r, RQ_CANNOT, st["stamp"] & 0xFF)
+            return
         if me not in st["plays"] and me not in st["watchers"]:
             self.L.lists.end_wait(me)
             if me in r.members and self.rooms.who_plays.why_me():
@@ -78,8 +82,28 @@ class OurStart:
             L._info_all()
         self.mate = None
         self.on_unstart(game)
-        if back and L.versions.rows(game) and not L.rooms_client:   # a Lite disc's own screen is the room
+        if back and (L.has_menu() or L.versions.rows(game) and not L.rooms_client):     # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
+
+    def cannot_load(self):
+        """Our Saturn cannot load the start's game: the room's host hears it."""
+        r = self.rooms.room()
+        if r is None or not self.current or self.current[0] != r.rid:
+            return
+        stamp = self.current[1] & 0xFF
+        if r.host == self.L.hid:
+            self.rooms.host_start.cannot_load(r, r.host, stamp)
+        else:
+            self.rooms.messages.ask(r, RQ_CANNOT, stamp)
+
+    def came_back(self):
+        """Our Saturn went to load the start's game and is on Aether's menu again, which asks its player nothing: a start
+        of our room ends."""
+        r = self.rooms.room()
+        if r is not None and r.host == self.L.hid and r.phase in (PH_LOADING, PH_WAITING) and \
+                self.current and self.current[:2] == (r.rid, r.start["stamp"]):
+            self.rooms.say(r, "%s's disc did not load" % self.rooms.name_of(r.host, r))
+            self.rooms.host_start.cancel(r, "our Saturn came back without the game")
 
     def sync(self, st):
         """The lockstep session a start set up follows the start's changes (a member left, the host said go)."""

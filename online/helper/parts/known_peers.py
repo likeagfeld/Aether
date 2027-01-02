@@ -8,6 +8,7 @@ class KnownPeers:
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
         self.was_in_room = None         # when the file last said we were in a room (wall clock)
         self.next_save = links.clock() + SAVE_S
+        self.room_settings = {}         # as a host: title -> what our player chose there (GameSettings)
         self.unsaved = False            # the file waits for the end of a game (save_later)
 
     def load(self):
@@ -31,6 +32,7 @@ class KnownPeers:
             dead = d.get("house_lan")
             if isinstance(dead, dict) and isinstance(dead.get("ip"), str) and type(dead.get("t")) in (int, float):
                 self.L.household.dead = (dead["ip"], float(dead["t"]))
+            self.room_settings = GameSettings.load(d.get("room_settings"))
             room = d.get("room")
             if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
                 self.was_in_room = float(room["t"])
@@ -73,6 +75,8 @@ class KnownPeers:
             in_room = getattr(self.L, "rooms", None) is not None and self.L.rooms.room() is not None
         if in_room:
             d["room"] = {"t": self.L.wall()}
+        if self.room_settings:
+            d["room_settings"] = GameSettings.saved(self.room_settings)
         if self.L.household.choice != "auto":
             d["house"], d["house_ip"] = self.L.household.choice, self.L.household.ip()
         if self.L.household.dead:

@@ -7,6 +7,8 @@ class Room:
         self.game, self.title = 0, ""
         self.game_t = -1e9              # host: when it was picked
         self.dmode = DM_ADAPTIVE
+        self.early = {}                 # host: settings chosen while there was no game: the first one picked gets them
+        self.instead = None             # host: the delay choice this game could not use (GameSettings)
         self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
         self.seats = [None] * ROOM_SEATS_MAX
         self.members = []               # join order: the first one after the host becomes host when it leaves
@@ -93,7 +95,7 @@ def room_pack(r, now):
 
 def start_watch(ask_t):
     """What the room's host keeps beside a start and never sends (HostStart): it asks from ask_t on."""
-    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={})
+    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={}, failed=[])
 
 
 def room_unpack(body, now):

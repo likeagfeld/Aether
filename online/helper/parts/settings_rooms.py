@@ -13,6 +13,7 @@ ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often
 RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
+NEWS_DISC = 28              # ... a line this long fits a game disc's room screen
 MIN_PLAYERS = 2             # a lockstep or relay game never starts with fewer (the start's E_NOBODY)
 OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
 NO_MEMORY = ("has no memory for", "have no memory for")

@@ -74,6 +74,9 @@ class Links:
         self.save_total = 0             # its size, from the first SAVE_PUT on (0: none, or not known yet)
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
+        self.has_menu = lambda: False   # our Saturn is on a disc that can go back to Aether's menu
+        self.going_home = lambda: False     # ... and is on its way there
+        self.ram4 = False               # our Saturn's last HELLO said that the 4 MB RAM cartridge is in
         self.rooms_client = False       # our Saturn's program shows rooms
         self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
         self.card_unread = False        # that menu says its card did not answer
@@ -135,6 +138,7 @@ class Links:
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
         body += bytes([self.conn_of(self.hid), min(255, -(-self.line.ms // 4))])      # and its line, in 4 ms, up
+        body += bytes([HAS_RAM4 if self.ram4 else 0])
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -447,6 +451,7 @@ class Links:
             p.ext_port = ext_port or p.ext_port
             p.conn = body[at + 13] if at + 14 <= len(body) else 0
             p.line_ms = body[at + 14] * 4 if at + 15 <= len(body) else 0
+            p.ram4 = bool(at + 16 <= len(body) and body[at + 15] & HAS_RAM4)
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
@@ -457,6 +462,7 @@ class Links:
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
             p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn, p.line_ms = None, 0, ABSENT_NEVER, None, 0, 0, 0
+            p.ram4 = False
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         r = self.rooms.room_of(p.hid) if p.xflags & X_NO_MEMORY else None

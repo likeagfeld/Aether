@@ -98,6 +98,7 @@ class Companion:
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
                "delay_mode": DELAY_MODES[r.dmode],
+               "delay_default": dict(enumerate(DELAY_MODES)).get(R.game_settings.default_mode(r)),
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
