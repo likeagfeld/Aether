@@ -30,8 +30,16 @@ volatile int om_lui_ok;
 om_lg_sty om_lg_c;
 static uint32_t s_nonce, s_fields, s_notice_fields;
 static int pixels(int y0, int y1);
+static uint16_t s_notice[NOTE_Y1 - NOTE_Y0 + 1][320];
+static void take_notice(void)
+{
+    int x, y;
+    for (y = NOTE_Y0; y <= NOTE_Y1; y++)
+        for (x = 0; x < 320; x++) s_notice[y - NOTE_Y0][x] = VRAM[y * 512 + x];
+}
 void om_lgap(void)
 {
+    if (!s_fields) take_notice();
     s_fields++;
     s_notice_fields += pixels(NOTE_Y0, NOTE_Y1) > 0;
 }
@@ -163,6 +171,19 @@ static void test_bar(void)
     CHECK_INT(s_bar_last, OM_ISTL_BAR_X1);
 }
 
+/* the picture of a notice's first field against the two lines it should have */
+static int reads(const char *row, const char *more, const char *line, const char *second)
+{
+    static uint16_t want[NOTE_Y1 - NOTE_Y0 + 1][320];
+    om_rt_notice(line, second);
+    take_notice();
+    memcpy(want, s_notice, sizeof want);
+    om_rt_notice("", "");
+    s_fields = 0;
+    say_notice(row, more, 15);
+    return !memcmp(want, s_notice, sizeof want);
+}
+
 static void test_notices(void)
 {
     om_rt_start();
@@ -172,6 +193,13 @@ static void test_notices(void)
     CHECK_INT(s_notice_fields, 180);
     CHECK_INT(pixels(NOTE_Y0, NOTE_Y1), 0);
     CHECK_INT(text_cells(), 0);
+    /* a filled-up first row: each sentence keeps its line */
+    CHECK_INT(reads("GENERAL SAVES PUT BACK FROM THE CARD.   ", "DELETE: MANAGE SAVES, CARD",
+                    "GENERAL SAVES PUT BACK FROM THE CARD.", "DELETE: MANAGE SAVES, CARD"), 1);
+    CHECK_INT(reads("SAVE WITH A BAD NAME IN CONSOLE MEMORY: ", "LEFT THERE, NOT COPIED",
+                    "SAVE WITH A BAD NAME IN CONSOLE MEMORY:", "LEFT THERE, NOT COPIED"), 1);
+    CHECK_INT(reads("UNFORMATTED SAVE MEMORY, SAVES SKIPPED: ", "FORMAT IN MANAGE SAVES",
+                    "GENERAL SAVES PUT BACK FROM THE CARD.", "FORMAT IN MANAGE SAVES"), 0);
     om_rt_stop();
     CHECK_INT(om_lg_used, 1);
     say_notice("RESET BUTTON STILL ON", 0, 15);         /* after High Work RAM went: the text screen, set up again */

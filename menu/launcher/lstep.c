@@ -71,6 +71,16 @@ static void wrap(char *line, char *rest, int width)
     line[cut] = 0;
 }
 
+/* a first row filled up with spaces is a sentence of its own, and the second one the next */
+static int are_sentences(char *line, const char *more, int width)
+{
+    size_t n = strlen(line), end = n;
+    while (end && line[end - 1] == ' ') end--;
+    if (end == n || om_lg_width(OM_LGF_SMALL, more) > width) return 0;
+    line[end] = 0;
+    return om_lg_width(OM_LGF_SMALL, line) <= width;
+}
+
 static void notice_lines(const char *line, const char *more)
 {
     if (om_rt_on) {
@@ -84,13 +94,17 @@ static void notice_lines(const char *line, const char *more)
 void say_notice(const char *line, const char *more, int row)
 {
     static char all[81], rest[81];
-    int f;
+    int f, width = om_rt_on ? OM_RT_W : OM_LS_W;
     if (om_lg_on || om_rt_on) {
         all[0] = 0;
         if (line) strncat(all, line, 80);
-        if (more) strncat(all, more, 80 - strlen(all));
-        wrap(all, rest, om_rt_on ? OM_RT_W : OM_LS_W);
-        notice_lines(all, rest);
+        if (more && are_sentences(all, more, width)) {
+            notice_lines(all, more);
+        } else {
+            if (more) strncat(all, more, 80 - strlen(all));
+            wrap(all, rest, width);
+            notice_lines(all, rest);
+        }
     } else {
         om_text_screen();
         put_blank_row(row);                             /* a longer notice may stand there */
