@@ -1140,7 +1140,7 @@ MUTATIONS = [
      "late / fps"),
     (PY, "ls: trial: a raise is never on trial", "            self.trial = now + LS_LOWER_S\n", ""),
     (PY, "ls: trial: a new step rate's delay is not", "            self.trial = self.L.clock() + LS_LOWER_S\n", ""),
-    (PY, "ls: trial: for ever", "if want <= have and now < self.trial and any(", "if want <= have and any("),
+    (PY, "ls: trial: for ever", "if want <= have and now < self.trial and not r.repeat and any(", "if want <= have and not r.repeat and any("),
     (PY, "ls: trial: past the hooks' queue", "want = min(have + ls_margin(rate), cap)", "want = have + ls_margin(rate)"),
     (PY, "ls: trial: a wait from before the raise counts",
      "links[s].get(\"ask\") is not None and links[s][\"wait_run\"] >= r.changed and", "links[s].get(\"ask\") is not None and"),
@@ -2362,6 +2362,8 @@ MUTATIONS = [
     (PY, "player's games: a list on its way reads as none", "(self.of_peer(p), self.due(p.hid)) if p.games is None", "(self.of_peer(p), False) if p.games is None"),
     (PY, "player's games: a game's disc hides the menu's list", "(self.of_peer(p), self.due(p.hid)) if p.games is None else (p.games, False)", "(self.of_peer(p), self.due(p.hid))"),
     (PY, "player's games: WELCOME does not say it", "CAP_DISC_REPORT | CAP_PLAYER_GAMES)\n\n", "CAP_DISC_REPORT)\n\n"),
+    (PY, "at breaks: a raise put off grows with every wait", "now < self.trial and not r.repeat and any(", "now < self.trial and any("),
+    (PY, "at breaks: a raise made is never too small", "now < self.trial and not r.repeat and any(", "False and any("),
     (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
     (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
     (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
@@ -2813,6 +2815,8 @@ def main():
                 mods = ["test_shared_games"]
             elif what.startswith("player's games:"):
                 mods = ["test_player_games"]
+            elif what.startswith("at breaks:"):
+                mods = ["test_at_breaks"]
             elif what.startswith("fixed number:"):
                 mods = ["test_fixed_number"]
             elif what.startswith("game settings:"):

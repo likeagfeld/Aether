@@ -270,7 +270,7 @@ class HostDelay:
             self.lowered = None
         # a line that loses frames waits past its round trip and margin: a console that waits on its own line (its pad
         # was the last in) while the delay is on trial gets a margin more
-        if want <= have and now < self.trial and any(
+        if want <= have and now < self.trial and not r.repeat and any(
                 links[s].get("ask") is not None and links[s]["wait_run"] >= r.changed and
                 not r.lead_of(links[s]["wait_run"], s) for s in fresh):
             want = min(have + ls_margin(rate), cap)
