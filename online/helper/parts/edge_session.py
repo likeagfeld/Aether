@@ -7,7 +7,7 @@ class EdgeSession:
     source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them.
     Sources seats..nsrc-1 are the watching consoles: dropped from frame 0 until a port takes one."""
 
-    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None):
+    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None, stick=False):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
         self.nsrc = min(EDGE_PORT - 1, max(seats, nsrc or 0))   # sources that may decide pads: D_LS_EDGE's `have` count
         self.base = delay
@@ -28,6 +28,8 @@ class EdgeSession:
         self.last_run = -1                          # the run it was sampled at
         self.floor = 0                              # our seat's delay at least, whatever the schedule says (EdgeOwn)
         self.behind = None                          # the frame a lowering not yet caught up with landed at
+        self.stick = stick                          # a pad's lower half is a 3D pad's stick: a change of delay is eased
+        self.eased = -EDGE_EASE                     # the last frame that played a run twice or left one out
         self.decided = -1                           # our seat's last decided frame
         self.horizon = EDGE_AHEAD if host else 0
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
@@ -229,6 +231,8 @@ class EdgeSession:
                 self.decided, self.last_run = f, -1
                 continue
             r = min(r, f - self.floor)  # a run already played: its pad again
+            if self.stick and 0 <= self.last_run >= r:
+                r = self._hold_back(f)
             if r >= self.own_next:
                 break
             r = self._catch_up(f, r)
@@ -241,6 +245,13 @@ class EdgeSession:
             self.decided = f
         self._fill()
 
+    def _hold_back(self, f):
+        """After a raise, the run for frame f with a stick: one played twice every EDGE_EASE frames, so it never stands."""
+        if f - self.eased < EDGE_EASE:
+            return self.last_run + 1
+        self.eased = f
+        return self.last_run
+
     def _catch_up(self, f, r):
         """The run our pad for frame f is sampled at, r by the schedule. After a lowering it runs a little behind: only
         a pad equal to the one before is skipped, so no short press is lost. Every other helper plays what we send."""
@@ -249,9 +260,14 @@ class EdgeSession:
             self.behind = None
             return r
         self.behind = f if self.behind is None else self.behind
-        if f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:
+        late = f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT
+        if late and not self.stick:
             return r
-        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q     # one a frame: a hold stays a hold
+        pad = self.mine.get(q, self.last_own)
+        if self.stick and f - self.eased >= EDGE_EASE and (late or pad >> 16 == self.last_own >> 16):
+            self.eased = f              # the same buttons: the stick alone moves two runs on
+            return q + 1
+        return q + 1 if pad == self.last_own else q     # one a frame: a hold stays a hold
 
     def _put(self, s, f, pad):
         if self.have[s] < f < max(self.horizon, self.next_rel) + EDGE_FAR:

@@ -35,6 +35,7 @@ class SaturnHello:
             self._tell_links(ver, caps)
         was = call.pop("relay_game", 0)
         name = self.helper.player.load()
+        came_back = self.helper.loads.return_sent and bool(self.links) and self.links.presence.returning
         returning = self.helper.launch.lobby if self.helper.launch.at is not None else 0
         self._start_afresh()
         if self.links:
@@ -43,6 +44,8 @@ class SaturnHello:
             self.helper.launch.game_over(returning, "its switchboard came back")
         self.helper.in_hello = False
         self._what_it_loads(caps)
+        if self.links:
+            self.helper.trip.on_hello(came_back)
         # lab mode hook (helper/lab_mode.py): a game step answers the front with T_LOAD (lab_game.py)
         if self.helper.lab:
             self.helper.lab.on_hello(caps, self.helper.game)
@@ -96,6 +99,8 @@ class SaturnHello:
             if self.helper.loads.loaded_t == L.partner.want_t:
                 log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                          L.partner.want, self.helper.game)
+                if not self.helper.game and not (L.ls and L.ls.boot.reloading()):
+                    L.rooms.our_start.came_back()
             else:
                 self.helper.loads.next_load = (L.partner.want, LOAD_PARTNER)
                 log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.partner.want)

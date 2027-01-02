@@ -173,6 +173,7 @@ EDGE_LEND_REST_S = (30.0, 240.0)    # ... a raise for a fast second that was tak
                             # as long each time, until the speed does change
 EDGE_ODD_S = 0.05           # ... a leg's one sample this far past 1.5 times the next longest is left out of its path
 EDGE_CATCH_RUNS = 60        # ... a lowering skips only pads equal to the one before, for at most this many frames
+EDGE_EASE = 3               # ... with a stick in the pad: one run played twice, or left out, in this many frames at most
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
 EDGE_SEAT_CAP = 2           # ... no seat's delay more than this over the median seat's (R11 15:32Z)

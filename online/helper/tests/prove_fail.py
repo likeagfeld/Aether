@@ -643,7 +643,7 @@ MUTATIONS = [
      ""),
     (PY, "leave: returning held 120 s", "LOAD_HOLD_S if self.loading or self.returning or (",
      "LOAD_HOLD_S if self.loading or ("),
-    (PY, "leave: the reason is not held for the menu", "            if L:\n                L.news.hold()\n", ""),
+    (PY, "leave: the reason is not held for the menu", "                L.news.hold()\n", ""),
     (PY, "leave: news told while returning not held", "float(\"inf\") if self.held else self.L.clock() + NEWS_S",
      "self.L.clock() + NEWS_S"),
     (PY, "leave: the held reason never lapses", "            self.L.news.last = self.L.news.last[:2] + (self.L.clock() + NEWS_S,) + self.L.news.last[3:]",
@@ -1414,8 +1414,16 @@ MUTATIONS = [
     (PY, "web: health not taken from the host", "        self.health = dict(t=now, frame=frame,",
      "        self.health = None and dict(t=now, frame=frame,"),
     (PY, "web: statuses: idle shown as in menu", 'if where == W_SWITCHBOARD and L._lflags(False) & L_IDLE:', "if False:"),
-    (PY, "rooms: a second start press refused", "        if r.phase in (PH_LOADING, PH_WAITING):\n            return 0, sum(",
-     "        if False:\n            return 0, sum("),
+    (PY, "rooms: a second start press refused", "        if r.phase in (PH_LOADING, PH_WAITING):\n            return self._pressed_again(r)",
+     "        if False:\n            return self._pressed_again(r)"),
+    (PY, "stuck start: goes on though the host has gone", "not self.rooms.host_start.host_left(r)", "True"),
+    (PY, "stuck start: a host that is back stops it", "if not saturn.said_bye or saturn.here or", "if not saturn.said_bye or"),
+    (PY, "stuck start: a host on its way back from a game stops it", "saturn.here or saturn.returning:", "saturn.here:"),
+    (PY, "stuck start: stands though the host's disc did not load", "                    L.rooms.our_start.came_back()", "                    pass"),
+    (PY, "stuck start: Start with the host missing goes nowhere", "            if self.L.hid in missing:\n", "            if False:\n"),
+    (PY, "stuck start: Start on the menu answers nothing", "            self.decide(DEC_GO)\n", ""),
+    (PY, "stuck start: Start on the game's disc answers its question", "and self.L.local[\"title\"] == AETHER_TITLE:", "and True:"),
+    (PY, "stuck start: Start while it loads says nothing", "            self.L.news.tell(line, line if len(line) <= NEWS_MAX else \"Waiting", "            str(line if len(line) <= NEWS_MAX else \"Waiting"),
     (PY, "rooms: the start goes without the missing after a minute", '        if waiting and not c.get("go"):',
      '        if waiting and not c.get("go") and now - c["t"] < START_LOAD_S:'),
     (PY, "rooms: the host is never asked", "            if asks and missing and (", "            if False and missing and ("),
@@ -1724,13 +1732,25 @@ MUTATIONS = [
     (PY, "rooms: save pieces: a disc on a card gets the big piece",
      "        size = min(body[2], SAVE_PIECE_MAX) if len(body) >= 3 and body[2] else SAVE_PIECE",
      "        size = min(body[2], SAVE_PIECE_MAX) if len(body) >= 3 and body[2] else SAVE_PIECE_MAX"),
-    (PY, "rooms: cancelled start: its consoles left in their switchboard",
+    (PY, "menu home: a start that ends before GO is not told",
      "            self.L.start_cancelled(self.game, why)", "            pass"),
     (PY, "rooms: cancelled start: no LOAD of the menu",
-     "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)\n            log.info(\"start of", "            log.info(\"start of"),
+     "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)\n            self.links.presence.set_returning(True)", "            self.links.presence.set_returning(True)"),
     (PY, "rooms: cancelled start: not returning",
-     "            L.presence.set_returning(True)\n            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)",
-     "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)"),
+     "            self.links.presence.set_returning(True)\n\n    def _look", "\n    def _look"),
+    (PY, "menu home: a start's end leaves it on the disc", "(L.has_menu() or L.versions.rows(game) and not L.rooms_client)", "(L.versions.rows(game) and not L.rooms_client)"),
+    (PY, "menu home: a lost room leaves it on the disc", "        if was is not None and R.mine is None:", "        if False:"),
+    (PY, "menu home: a missed start leaves it on the disc", "        if missed and now - self.missed_t", "        if False and now - self.missed_t"),
+    (PY, "menu home: a disc that comes too late stays", "        elif loaded_for == game and not self._stays():", "        elif False:"),
+    (PY, "menu home: it goes though a start for this disc stands", "        if cur and cur[2] == game or L.partner.want == game:", "        if False:"),
+    (PY, "menu home: it goes in the next countdown", "        elif self._waits(now):", "        elif False:"),
+    (PY, "menu home: it goes from its next room", " if self.out and L.rooms.mine is not None else None", " if False else None"),
+    (PY, "menu home: a game that runs hides the line", "            links.has_menu, links.going_home = self.trip.can, self.trip.on_way\n", "            links.has_menu = self.trip.can\n"),
+    (PY, "menu home: no line before it goes", "            self.links.news.tell(HOME_LINE)\n", ""),
+    (PY, "menu home: the menu shows our line, not the reason", "        self.links.news.back_to(self.before)\n", ""),
+    (PY, "menu home: a disc no menu started is sent", "h.saturn_caps & CAP_MENU_RETURN and\n                    (h.loads.from_menu or h.saturn_caps & CAP_LOADS_DISCS))", "True)"),
+    (PY, "menu home: a menu that fails is tried again", "L and h.game and not h.lab and not self.failed and", "L and h.game and not h.lab and"),
+    (PY, "menu home: a LOAD nobody takes goes on", "        if self.told is not None and now >= self.told + HOME_TAKE_S:", "        if False:"),
     (PY, "manifest: Fire Pro Wrestling S's id unknown", '0x427EBFAF: "FIRE PRO WRESTLING S", ', ''),
     (PY, "manifest: Three Dirty Dwarves' id unknown", ' 0x9CC23CB8: "THREE DIRTY DWARVES",', ''),
     (PY, "manifest: The Legend of Oasis' id unknown", "                 0xE4225CD8: \"THE LEGEND OF OASIS\",\n", ""),
@@ -1794,7 +1814,7 @@ MUTATIONS = [
     (PY, "room rules: countdown: a takeover keeps it", "        r.count_end = None      # the old host's countdown", "        pass      # the old host's countdown"),
     (PY, "web: countdown: no cancel on the page", "    if (host) h += `<div class=\"bar\">` + btn(\"Cancel the start\", {op: \"decide\", what: \"cancel\"}, \"no\")", "    if (false) h += `<div class=\"bar\">` + btn(\"Cancel the start\", {op: \"decide\", what: \"cancel\"}, \"no\")"),
     (PY, "web: countdown: not shown on the page", "  if (counting) {", "  if (false) {"),
-    (PY, "room rules: countdown: never ends", "        over = r.count_end is not None and now >= r.count_end\n", "        over = False\n"),
+    (PY, "room rules: countdown: never ends", "        over = r.count_end is not None and now >= r.count_end and", "        over = False and"),
     (PY, "room rules: countdown: the cancel ignored", "if r.count_end is not None and what == DEC_CANCEL:", "if False:"),
     (PY, "room rules: countdown: not on the Saturn", "struct.pack(\">HH\", mask, count_ms(r, self.L.clock()))", "struct.pack(\">HH\", mask, 0)"),
     (PY, "room rules: countdown: not between helpers", "(struct.pack(\">H\", cnt) if cnt or r.ping_max else b\"\")", "(bytes(2) if r.ping_max else b\"\")"),
@@ -2166,8 +2186,8 @@ MUTATIONS = [
     (PY, "per player: a run plays twice after a raise and a drop", "max(most[i - 1], t[i][0] - 1 - t[i - 1][1])", "t[i][0] - 1 - t[i - 1][1]"),
     (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
     (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
-    (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS and", "        if False and"),
-    (PY, "per player: pads that differ are skipped", "        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q ",
+    (PY, "per player: a masher is never at the delay", "        late = f - self.behind >= EDGE_CATCH_RUNS and", "        late = False and"),
+    (PY, "per player: pads that differ are skipped", "        return q + 1 if pad == self.last_own else q ",
      "        return q + 1 "),
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
@@ -2279,7 +2299,22 @@ MUTATIONS = [
     (PY, "edge own: a wait for a load counts", "if secs >= EDGE_PAUSE_S or self.pause_t is None or now - self.pause_t < 2.0:", "if self.pause_t is None:"),
     (PY, "edge own: another screen keeps the last one's", "            self.more = 0 if now - self.more_t < 2.0 else self.more\n", ""),
     (PY, "edge own: a raise's frames are the FIFO's wait", "            f.fifo_samples.clear() ", "            pass "),
-    (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:", "EDGE_CATCH_RUNS:"),
+    (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT\n", "EDGE_CATCH_RUNS\n"),
+    (PY, "cannot load: the host is not told", "            self.rooms.messages.ask(r, RQ_CANNOT, stamp)\n", "            pass\n"),
+    (PY, "cannot load: our own console's is not counted", "            self.rooms.host_start.cannot_load(r, r.host, stamp)\n", "            pass\n"),
+    (PY, "cannot load: two players are asked, not sent home", "or len(left) < 2 or st[", "or st["),
+    (PY, "cannot load: it ends for the others too", "        if st[\"kind\"] != K_LOCKSTEP or len(left) < 2", "        if True or len(left) < 2"),
+    (PY, "cannot load: nobody reads who", "        self.rooms.say(r, short, me_too=False)\n        self.L.news.tell(line, short)\n        left =", "        left ="),
+    (PY, "cannot load: a console that loaded meanwhile does not read why", "            self.reason = self.links.news.up()\n", "            pass\n"),
+    (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
+    (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
+    (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
+    (PY, "stick delay: a lowering waits, then jumps", "        if late and not self.stick:", "        if late:"),
+    (PY, "stick delay: only equal pads are left out", "(late or pad >> 16 == self.last_own >> 16)", "(late or pad == self.last_own)"),
+    (PY, "stick delay: a press is left out", "(late or pad >> 16 == self.last_own >> 16)", "True"),
+    (PY, "stick delay: a masher never comes down", "(late or pad >> 16", "(pad >> 16"),
+    (PY, "stick delay: no game has a stick", "nsrc=nsrc, stick=game_stick(game))", "nsrc=nsrc)"),
+    (PY, "stick delay: Duke Nukem 3D's packet is a stick", "[2] == 4 and g[0] not in ROOM_NO_STICK", "[2] == 4"),
     (PY, "edge own: its line is not kept for the next game", "                self.L.edge_own = now, e.budget ", "                pass "),
     (PY, "per player: a start delay counted at a slow second", "            if ask is None and rate > was: ", "            if False: "),
     (PY, "edge via: nothing is passed on", "            if e.words and now >= v.next_t:\n", "            if False:\n"),
@@ -2712,8 +2747,16 @@ def main():
                 mods = ["test_edge_leave"]
             elif what.startswith("resend:"):
                 mods = ["test_resend"]
+            elif what.startswith("menu home:"):
+                mods = ["test_menu_home"]
+            elif what.startswith("cannot load:"):
+                mods = ["test_cannot_load"]
+            elif what.startswith("stick delay:"):
+                mods = ["test_analog_delay"]
             elif what.startswith("older disc:"):
                 mods = ["test_older_disc"]
+            elif what.startswith("stuck start:"):
+                mods = ["test_stuck_start"]
             elif what.startswith("late return:"):
                 mods = ["test_late_return"]
             elif what.startswith("room lost:"):

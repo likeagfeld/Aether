@@ -33,6 +33,7 @@ PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: non
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
 RQ_WAIT, RQ_UNWAIT = 7, 8
 RQ_READY, RQ_UNREADY = 9, 10
+RQ_CANNOT = 12              # our Saturn cannot load the start's game (a: the start's stamp, its low byte)
 RQ_ASK = 11                 # is this room still yours? The room, or D_ROOM_NO: that an older host sends too, else nothing
 
 

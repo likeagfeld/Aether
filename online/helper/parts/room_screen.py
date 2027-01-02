@@ -124,7 +124,7 @@ class RoomScreen:
             code = self.rooms.note[0] if self.L.clock() < self.rooms.note[1] else 0
             return struct.pack(">BBIBBBB", 0, 0, 0, 0, SEAT_NONE, 0, code)
         me = self.L.hid
-        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing else 0) | RF_MINE |
+        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing and not self.L.going_home() else 0) | RF_MINE |
               (RF_HOST if r.host == me else 0))
         seat = self._seat_shown(r, r.seat_of(me))
         host = self.idx(r.host)
@@ -142,7 +142,7 @@ class RoomScreen:
             return bytes([PH_IDLE, 0]) + news + bytes([0xFF, DM_ADAPTIVE])
         nxt = self.rooms.next_host(r)
         nxt = self.idx(nxt) if nxt is not None else None
-        tail = (bytes([r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
+        tail = (bytes([PH_IDLE if self.L.going_home() else r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
                 bytes([0xFF if nxt is None else nxt, r.dmode]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail

@@ -17,6 +17,7 @@ class Rooms:
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
+        self.walked_out = None      # the last room our player left
         self.refusal = ""    # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
         self.asked = None  # type: list  # [rid, seat, when, seen in the host's copy]: our seat request
         self.title_of = lambda game: ""
@@ -233,7 +234,7 @@ class Rooms:
         if r is None:
             return E_NO_ROOM, 0
         self.our_start.end("we left the room")
-        self.mine = None
+        self.mine, self.walked_out = None, r.rid
         self.our_start.mate = None
         if r.host == self.L.hid:
             self.remove(r, self.L.hid, "the host left")

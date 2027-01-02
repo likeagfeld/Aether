@@ -49,9 +49,11 @@ class SaturnLoads:
         if self.next_load and self.next_load[0] == game:
             self.next_load = None
         L = self.links
+        self.helper.trip.on_loading(game)
         if game == LOBBY_PICK:
             self.menu_disc, call["was_reset"] = None, False     # sent back once: if it comes back, it stays
             if L:
+                self.helper.trip.taken()
                 L.news.hold()
             self.return_sent = call["returning"] = True
             log.info("LOADING the menu: our Saturn goes back to the menu that launched its disc (%s)",
@@ -61,6 +63,7 @@ class SaturnLoads:
             log.info("LOADING %08X: the Saturn cannot load it", game)
             if L and L.partner.want == game:
                 L.partner.drop("our Saturn cannot load it")
+                L.rooms.our_start.cannot_load()
             if self.helper.pick == game:
                 self.helper.set_pick(0)
             return self.helper.ok(seq)

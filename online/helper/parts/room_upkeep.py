@@ -47,7 +47,7 @@ class RoomUpkeep:
         r.invites = [h for h in r.invites if self.rooms.linked(h)]
         if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r):
             self.rooms.changed(r)
-        over = r.count_end is not None and now >= r.count_end
+        over = r.count_end is not None and now >= r.count_end and not self.rooms.host_start.host_left(r)
         if over:
             for h in r.members:
                 self.L.lists.end_wait(h)
@@ -90,7 +90,7 @@ class RoomUpkeep:
         cur = self.rooms.our_start.current
         if cur and cur[0] == r.rid and r.phase in (PH_LOADING, PH_WAITING) and r.expires is not None and \
                 now >= r.expires + ROOM_LOST_S:
-            self.rooms.our_start.end("the start lapsed")
+            self.rooms.our_start.end("the start lapsed", back=True)
         if self.rooms.messages.host_here(r, now):
             if r.rid == self.rooms.mine:
                 self.rooms.messages.ask_for_room(r, now)
