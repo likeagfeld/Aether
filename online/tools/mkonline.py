@@ -364,7 +364,7 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBXVSF": "451B692C", "SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
+NEXT_IDS = {"SBXVSF": "84F0C3E1", "SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
 
 # --adapter: the disc for both modems. In the feed: those that are in MATCH_IDS too.
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
