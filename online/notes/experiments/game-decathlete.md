@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2027-01-02: Does the backdrop run ahead of the athletes while a step waits, as in Winter Heat?
+
+- **Ran on:** Emulator, one console, 4,000 steps (100 m and the long jump begun), 394 waits of 1 to 4 pictures, against the same presses without waits
+- **Result:** No. Of 7,214 pictures none is a pair of backdrop and athletes that the play without waits never shows. With Winter Heat's fix built in there were 501: this game changes its picture every 1/60 s, so the athletes keep up by themselves. The speed was the same either way. The hook stays as it is
+- **Verdict:** works as it is (emulator)
+- **Raw data:** `~/sblab/late2`: dec-old-0, d2-old-w, d2-new-w, `pair.py`, the tried change as decathlete-hold.diff; about the test: [backdrop and figures apart](backdrop-apart.md)
+
 ### 2026-12-25: Does the "no added delay" turn follow the seat when a watcher is swapped in?
 
 - **Ran on:** Emulator, three consoles in a room with their own helpers, modelled 14400 line at 15 ms, Adaptive

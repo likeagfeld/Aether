@@ -89,7 +89,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Guardian Heroes](game-guardian-heroes.md) | Why did it not start in step on real Saturns? Does a late drive stop its story? | Found: one console never entered the session. A late drive stops the old hook in stage ST021; fixed on the emulator | 2026-12-24 |
 | [Keriotosse](game-keriotosse.md) | Does it work from the retail disc, and why were its level pictures garbled? | Works; pictures fixed on the emulator, not yet seen on hardware | 2026-12-23 |
 | [WarCraft II](game-warcraft-2.md) | Can it be built from the retail disc, and does it have a local two-player mode? | Built; no local mode | 2026-12-21 |
-| [Decathlete](game-decathlete.md) | Do two consoles stay in step through a whole Decathlon with our own networking? | Works on the emulator, all ten events, from a room and back | 2026-12-25 |
+| [Decathlete](game-decathlete.md) | Do two consoles stay in step through a whole Decathlon with our own networking? | Works on the emulator, all ten events, from a room and back | 2027-01-02 |
 | [Sega Rally Plus](game-sega-rally.md) | Does the NetLink Edition's race for two consoles run with our own networking, each player with a full screen? Also against the computer's cars, and as the arcade race? | Works on the emulator: whole races in a room, players swapped mid-race; up to four people, in rooms of two, three and four; both extras too | 2027-01-02 |
 | [Daytona USA C.C.E.](game-daytona.md) | Do two consoles stay in step through a race, each player with a full screen? | Works on the emulator: a whole race in a room, players swapped mid-race | 2026-12-25 |
 | [Virtual-On](game-virtual-on.md) | Do two consoles stay in step through matches, each player with a full screen? | Works on the emulator: matches in a room, players swapped mid-fight | 2026-12-25 |
@@ -98,7 +98,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Puyo Puyo Sun](game-puyo-puyo-sun.md) | Do two consoles stay in step through the whole game? | Works on the emulator: versus in a room, players swapped | 2026-12-30 |
 | [Sega Worldwide Soccer 98](game-worldwide-soccer-98.md) | Do two consoles stay in step through a match? Up to four players? | Works on the emulator: matches for two, three and four, players swapped in play | 2026-12-26 |
 | [Shadows of the Tusk](game-shadows-of-the-tusk.md) | Can two consoles play its duels, and a watcher take over in one? | Works on the emulator: a duel in a room, players swapped in play | 2026-12-30 |
-| [Duke Nukem 3D](game-duke-nukem-3d.md) | Can DukeMatch and co-op be played without the web page and mouse? | Works on the emulator: co-op in a room, players swapped in play | 2026-12-25 |
+| [Duke Nukem 3D](game-duke-nukem-3d.md) | Can DukeMatch and co-op be played without the web page and mouse? | Works on the emulator: co-op in a room, players swapped in play | 2027-01-02 |
 | [Sonic R](game-sonic-r.md) | Can it be played online with a full screen each: the race for two, the Grand Prix with up to five people? | Works on the emulator: races in a room of three to the end and on, players swapped in play | 2026-12-26 |
 | [NiGHTS into Dreams](game-nights.md) | Can two people play NiGHTS against Reala, each with a full screen? | Works on the emulator: whole matches, the stick, a room of three with a player swapped in play | 2026-12-26 |
 | [Manx TT SuperBike](game-manx-tt.md) | Can two people race online, each with a full screen? | Works on the emulator: a whole race and the next one, a room of three with a player swapped in play | 2026-12-26 |
@@ -124,6 +124,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Shaking screen after a return](shaking-screen.md) | Why does Aether's picture shake after some games? | Found: the game leaves the other system clock on; fixed | 2026-12-11 |
 | [One-frame flash when a menu page changes](page-flash.md) | Why does a page flash broken for one frame, and does the second drawing list cure it? | Works: 33 of 113 changes before, 0 after (emulator) | 2026-12-23 |
 | [Playfield jumps in Per player](jumping-playfield.md) | Why do bars and jumps appear in Bomberman, Fire Pro S and Oasis, and are they cured? | Fixed on the emulator, not tried on hardware | 2026-12-24 |
+| [Backdrop and figures apart](backdrop-apart.md) | Do backdrop and figures come apart while a console waits for the other one? | Winter Heat's events: fixed on the emulator; Decathlete, Duke Nukem 3D: no; Virtua Fighter 2: by one step, left | 2027-01-02 |
 | [The lobby disc in Aether's look](standalone-lobby-disc.md) | Does the disc without a game work on its own? | Works in the emulator player | 2026-12-23 |
 
 ## Real play

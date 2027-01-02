@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2027-01-02: Do sky and walls come apart while a step waits?
+
+- **Ran on:** Emulator, one console, DukeMatch with random presses, 3,000 steps, in play 201 waits of 547 pictures in all, against the same presses without waits. Every picture was said to take the same time in both, or the two plays would differ by themselves
+- **Result:** No. All 705 changes of the sky's position came with a new picture, with and without waits. 3 pictures of 6,374 do not occur in the play without waits; two of them are changes of most of the screen, and why was not looked at
+- **Verdict:** works as it is (emulator)
+- **Raw data:** `~/sblab/late2`: duke-0, duke-w, `duke.py`; about the test: [backdrop and figures apart](backdrop-apart.md)
+
 ### 2026-12-25: Three consoles in a room: does everyone stay in step when the watcher and a player trade places in play?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
