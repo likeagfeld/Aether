@@ -6,6 +6,7 @@
   VF2_GAME=AAAVF2.BIN (that disc's file alone) adds only the game's own hit test
 VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
 
+import json
 import os
 import random
 import re
@@ -463,7 +464,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at, 0x060C8000)                                  # the boot's probe Read buffer
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBVF2"], "991AD689")
+        self.assertEqual(MATCH_IDS["SBVF2"], json.loads((REPO / "tools" / "pins_adapter.json").read_text())["SBVF2"]["id"])    # the built disc's
         self.assertIsNone(GAMES["SBVF2"].ref)
         self.assertTrue(GAMES["SBVF2"].retail)
 

@@ -9,6 +9,7 @@
 
 import hashlib
 import importlib.util
+import json
 import os
 import re
 import runpy
@@ -402,7 +403,7 @@ class Builder(unittest.TestCase):
         m = re.search(r"#define MAILBOX\s+\(\(volatile unsigned long \*\)(0x[0-9A-F]+)\)", hook_src())
         self.assertEqual(int(args["--mailbox"], 16) - 4, int(m.group(1), 16))
         self.assertEqual(mkonline.TITLES["SBCHO"], "CHO ANIKI")
-        self.assertEqual(mkonline.MATCH_IDS["SBCHO"], "495F9E49")
+        self.assertEqual(mkonline.MATCH_IDS["SBCHO"], json.loads((REPO / "tools" / "pins_adapter.json").read_text())["SBCHO"]["id"])    # the built disc's
         self.assertIn(("CHO ANIKI", 2, sb.K_LOCKSTEP, 2, 6), sb.ROOM_GAMES)
 
 
