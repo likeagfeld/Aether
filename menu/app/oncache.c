@@ -8,8 +8,9 @@
 #include "satiator.h"
 
 /* --- the cache --- */
-uint32_t g_cache_id[OM_GLUE_PICK];
-uint16_t g_cache_lib[OM_GLUE_PICK];
+uint32_t g_cache_id[OM_GLUE_GAMES];
+uint16_t g_cache_lib[OM_GLUE_GAMES];
+uint8_t g_cache_has[OM_GLUE_GAMES];
 uint8_t g_cache_n, g_cache_ok;
 uint8_t g_games_read;
 
@@ -18,8 +19,9 @@ static int cache_one(const om_idx_line *l, void *ctx)
     uint16_t entry;
     (void)ctx;
     if (g_games_read < 255u) g_games_read++;
-    if (g_cache_n >= OM_GLUE_PICK || (entry = lib_dir(l->dir)) == NO_ENTRY) return 0;
+    if (g_cache_n >= OM_GLUE_GAMES || (entry = lib_dir(l->dir)) == NO_ENTRY) return 0;
     g_cache_id[g_cache_n] = l->id;
+    g_cache_has[g_cache_n] = OM_HAS_UNREAD;
     g_cache_lib[g_cache_n++] = entry;
     return 0;
 }
@@ -81,7 +83,7 @@ uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp)
     if (asked ? card_silent() : card_hold()) return OM_DS_SILENT;
     if (!g_cache_ok) return asked ? OM_DS_SILENT : OM_DS_LATER;    /* not read yet: never "not on this card" */
     entry = lib_cached(id);
-    if (entry == NO_ENTRY && g_cache_n >= OM_GLUE_PICK) {          /* more discs than the cache holds */
+    if (entry == NO_ENTRY && g_cache_n >= OM_GLUE_GAMES) {         /* more discs than the cache holds */
         entry = lib_find(id);
         if (s_diag.tmo != t) return OM_DS_SILENT;
     }
@@ -133,17 +135,24 @@ void games_load(void)
     om_glue_set_my_games(&g_on_link, g_n_my_games, my_game_at);
 }
 
+static void helper_row(const sb_game_t *row, void *ctx)
+{
+    sb_games_t *games = (sb_games_t *)ctx;
+    if (games->n < SB_MAX_GAMES) games->game[games->n++] = *row;
+}
+
 void helper_games(void)
 {   /* asked until it has read its folder */
     static uint8_t s_done;
     static uint32_t s_again_at;
-    sb_games_t games;
+    uint32_t cap = g_bufs.lib_cap - sizeof(sb_games_t);
+    sb_games_t *games = (sb_games_t *)(void *)(g_bufs.lib + cap);  /* its end is free: no card, so no LIBRARY.IDX in it */
     int n;
     if (s_done || (int32_t)(g_frames - s_again_at) < 0) return;
     s_again_at = g_frames + 2u * g_fps;
-    if (!sbc_games(&games) || (games.flags & SB_F_GAMES_BUSY)) return;
-    n = om_ongames(&games, g_card.db_rc ? 0 : &g_card.db, g_bufs.lib, g_bufs.lib_cap, &g_card.lib, &g_idx_text,
-                   &g_idx_text_len);
+    games->n = 0;
+    if (!sbc_games(&games->flags, helper_row, games) || (games->flags & SB_F_GAMES_BUSY)) return;
+    n = om_ongames(games, g_card.db_rc ? 0 : &g_card.db, g_bufs.lib, cap, &g_card.lib, &g_idx_text, &g_idx_text_len);
     if (n <= 0) return;
     s_done = 1;
     g_n_my_games = (uint8_t)n;

@@ -210,15 +210,17 @@ static int launch_found(const om_idx_line *l)
     return 1;
 }
 
-uint8_t link_kind(uint8_t kind, uint16_t at)
+uint32_t disc_id(uint16_t at)
 {
     uint8_t k;
     s_launch_id = 0;
     for (k = 0; g_cache_ok && k < g_cache_n && !s_launch_id; k++)
         if (g_cache_lib[k] == at) s_launch_id = g_cache_id[k];
     if (!s_launch_id && at < g_card.lib.count && om_glue_quiet(&g_on_link)) disc_of_entry(at, launch_found);
-    return om_glue_launch_kind(&g_on_link, kind, s_launch_id);
+    return s_launch_id;
 }
+
+uint8_t link_kind(uint8_t kind, uint16_t at) { return om_glue_launch_kind(&g_on_link, kind, disc_id(at)); }
 
 uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunch(&g_on_link, game); }
 void link_back(void) { om_glue_back(&g_on_link, &g_on_ui, g_frames); }

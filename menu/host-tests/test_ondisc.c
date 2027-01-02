@@ -99,7 +99,7 @@ static void disc_presses(int cap)
     CHECK_INT(ops(SB_RO_DISC), 0);                                 /* the room's game is the one just told */
     u.sc = OM_SC_CHANGE_GAME; u.is_host = 1; u.act.kind = OM_LA_GAMES;
     frames(1);
-    u.act.kind = OM_LA_SETGAME; u.act.b = 1;                       /* Change game: Die Hard Arcade */
+    u.act.kind = OM_LA_SETGAME; u.act.b = 0xAAAA0001u;                       /* Change game: Die Hard Arcade */
     frames(1);
     do_is(s_dos - 1, SB_RO_GAME, 0, 0xAAAA0001u, st, 0xAAAA0001u);
     CHECK_INT(s_dk_calls, on ? 2 : 0);
@@ -305,7 +305,7 @@ static void disc_room_answer_lost(void)
         u.sc = OM_SC_CHANGE_GAME; u.is_host = 1; u.act.kind = OM_LA_GAMES;
         frames(1);
         s_drop_room = k;
-        u.act.kind = OM_LA_SETGAME; u.act.b = 1;
+        u.act.kind = OM_LA_SETGAME; u.act.b = 0xAAAA0001u;
         frames(1);
         do_is(s_dos - 1, SB_RO_GAME, 0, 0xAAAA0001u, OM_DS_READ, 0xAAAA0001u);
         frames(600);

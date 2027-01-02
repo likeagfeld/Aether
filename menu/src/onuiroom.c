@@ -55,7 +55,7 @@ int om_onui_room_nth(const om_room *room, uint8_t k)
 
 static void open_games(om_onui *ui)
 {
-    ui->n_games = 0;
+    ui->rm_game = 0;
     onui_go_to(ui, OM_SC_CHANGE_GAME, 0);
     if (ui->room.n > 1) onui_ask_link(ui, OM_LA_GAMES, 0, 0);     /* the latest ROOM's, the invited counted */
 }

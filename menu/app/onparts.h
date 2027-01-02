@@ -34,6 +34,7 @@ void game_list(void);                                   /* after a press: Change
 void link_pad(void);                                    /* DEBUG.INI's remote pad */
 void link_back(void);                                   /* back from a room's game */
 uint8_t link_kind(uint8_t kind, uint16_t at);
+uint32_t disc_id(uint16_t at);                          /* library entry at's game; 0: none, or the card can't be read now */
 uint8_t link_prelaunch(uint32_t *game);
 void link_exit(void);
 void link_shutdown(void);
@@ -78,10 +79,7 @@ const char *lib_path(uint16_t e);                       /* its image, as satfs.c
 void cover_set(uint8_t hold);
 void rows_covers(void);                                 /* onto g_on_lobby's rows */
 
-/* oncache.c: the card's online games by id */
-extern uint32_t g_cache_id[OM_GLUE_PICK];
-extern uint16_t g_cache_lib[OM_GLUE_PICK];
-extern uint8_t g_cache_n, g_cache_ok;                   /* g_cache_ok: the card answered all of the read */
+/* oncache.c: the card's online games by id (onglue.h g_cache_*) */
 extern uint8_t g_games_read;                            /* the discs that read counted */
 extern uint8_t g_n_my_games;                            /* the card's discs (MY_GAMES' count is a byte) */
 extern om_idx_cur g_my_games;                           /* MY_GAMES' discs by number */
@@ -107,7 +105,6 @@ extern uint8_t g_pick_changed;                          /* its rows changed unde
 extern uint8_t g_pick_checking;                         /* the helper's answer (who has what) is awaited */
 extern uint8_t g_pick_gen;                              /* the GAMES read it was made from */
 extern uint8_t g_games_due;                             /* frames until the helper is asked: the list drawn first */
-extern uint16_t g_not_all_lib[OM_GLUE_GAMES];           /* the games not everyone has (g_on_link.not_all_id) */
 int pick_cache_read(void);
 void pick_map(void);
 void pick_list_card(void);

@@ -97,9 +97,6 @@ void om_onui_event(om_onui *ui, const om_lev *event)
     case OM_LE_INVITE: invited(ui, event->step, event->room); break;
     case OM_LE_LINK_LOST: om_sess_link_lost(&ui->sess); break;
     case OM_LE_INVITED: invite_sent(ui, event->step); break;
-    case OM_LE_GAMES:                   /* step: the helper's playable rows; none read: the card's list stays */
-        if (ui->sc == OM_SC_CHANGE_GAME && event->step) ui->n_games = event->step;
-        break;
     case OM_LE_ROOM: onui_follow_member(ui); break;
     case OM_LE_LEFT: left_room(ui, event->step); break;
     case OM_LE_REFUSED: refused(ui, event->step); break;

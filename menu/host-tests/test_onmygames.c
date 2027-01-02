@@ -273,7 +273,7 @@ static void no_drive_games(void)
     static const uint8_t k_alias[33] = "COTTON/BOOMERANGT-9906G";
     om_gamesdb db;
     om_lib_entry e;
-    static uint8_t buf[8192] __attribute__((aligned(4)));
+    static uint8_t buf[20480] __attribute__((aligned(4)));
     char row[64];
     static om_tree t;
     static om_sortctx s;
@@ -333,7 +333,7 @@ static void no_drive_games(void)
         CHECK_INT(i, (int)sizeof buf);
         if (n >= 0) { CHECK_INT(n, SB_MAX_GAMES); CHECK((const uint8_t *)s_hx + s_hxn <= buf + cap); }
     }
-    printf("DBG %d games: %u B of 8192\n", SB_MAX_GAMES, (unsigned)((const uint8_t *)s_hx + s_hxn - buf));
+    printf("DBG %d games: %u B of 20480\n", SB_MAX_GAMES, (unsigned)((const uint8_t *)s_hx + s_hxn - buf));
     CHECK_INT(n, SB_MAX_GAMES);
 }
 

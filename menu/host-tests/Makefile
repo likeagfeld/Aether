@@ -175,6 +175,9 @@ EXTRA_$(1) := $$(GLUE) $$(addprefix ../app/,ongames.c onlobbyfill.c onpicker.c) 
 CFLAGS_$(1) := $$(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u
 endef
 $(foreach t,$(ONNET_TESTS),$(eval $(call onnet_test,$(t))))
+# Change game with a full card: the card's games by id (the real oncache.c) told to the helper and listed
+$(eval $(call onnet_test,test_onfulllist))
+EXTRA_test_onfulllist += ../app/oncache.c
 # the adapter's own update between the modem and the call: the real onupdate.c and online/sb/p2upd.h under the real link and screens
 $(eval $(call onnet_test,test_onupdate))
 CFLAGS_test_onupdate += -DSB_P2LINK -DOM_TEST_UPDATE
