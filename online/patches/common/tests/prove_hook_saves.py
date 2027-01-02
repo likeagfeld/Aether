@@ -89,6 +89,12 @@ def main():
                 assert not old or text.count(old) == 1, (game, name)
                 with open(src, "w") as f:
                     f.write(text.replace(old, new) if old else text)
+                if old:                         # a broken copy may be a few bytes longer than the disc's room: only the test runs it
+                    ld = os.path.join(tmp, "p", game, "hook.ld")
+                    with open(ld) as f:
+                        rules = f.read()
+                    with open(ld, "w") as f:
+                        f.write("".join(x + "\n" for x in rules.split("\n") if not x.startswith("ASSERT(")))
                 r = subprocess.run(["bash", os.path.join(tmp, "p", "common", "build-hook.sh"), os.path.join(tmp, "p", game)],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 assert r.returncode == 0, r.stdout.decode()
