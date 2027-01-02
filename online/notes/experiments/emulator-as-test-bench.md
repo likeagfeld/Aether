@@ -10,6 +10,15 @@
 
 ## Runs, newest first
 
+### 2027-01-02: Can the emulator have the 4 MB RAM cartridge beside the modem, or beside the WiFi adapter?
+
+- **Ran on:** Emulator (Mac), two at a time, private rooms, no line delay added (the cable's side of the adapter only)
+- **Result:** Yes. X-Men vs. Street Fighter, offline, reaches a fight with cartridge alone, cartridge and modem, cartridge and adapter; the first two gave 28 of 28 equal pictures. Saturn Bomberman online: cartridge and modem 94 s of battle, 59.9 frames/s; cartridge and adapter 96 s, 59.7 frames/s, one exchange a picture; the older rig with the new core and no cartridge 100 s, 60 frames/s; 0 desyncs in all three, one run each.
+- **Not shown:** Bus timing (our modem set-up writes the register that also times the cartridge), and anything about a real adapter's delay or Wi-Fi. Bomberman does not use the cartridge.
+- **Verdict:** works
+- **Raw data:** private repo R11/saturn-online-emulator, branch claude/all-in-one, emulator/CARTRIDGE.md
+- **Source:** R11's private notes
+
 ### 2027-01-02: Why does Sega Rally leave at its start when it was launched from Aether's menu in the emulator?
 
 - **Ran on:** Two emulators on one Mac, one started from Aether's menu, one from the disc; room in private; line 14,400 and 15 ms
