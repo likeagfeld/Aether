@@ -335,7 +335,7 @@ def run_console(a, seat, pipe, q):
             for pk in a.poke or []:
                 at_, v = pk.split(":")
                 h.s.poke(int(at_, 16), bytes.fromhex(v))
-        if a.shots and run > 0 and run % a.shots == 0 and run not in shots:
+        if a.shots and run > a.shots_from and run % a.shots == 0 and run not in shots:
             shots.add(run)
             h.s.shot("run%06d.png" % run)
         done = run >= a.runs or h.fields > a.fields or (h.armed and h.fields - at > a.stuck) or \
@@ -450,6 +450,7 @@ def main():
     ap.add_argument("--after", type=int, default=0, help="runs to go on after the first difference")
     ap.add_argument("--stuck", type=int, default=1500)
     ap.add_argument("--shots", type=int, default=0)
+    ap.add_argument("--shots-from", type=int, default=0, help="no picture up to that run")
     ap.add_argument("--mark", type=int, default=250)
     ap.add_argument("--boot-every", type=int, default=120)
     ap.add_argument("--save")

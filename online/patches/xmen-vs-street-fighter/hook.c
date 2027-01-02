@@ -330,8 +330,12 @@ extern unsigned long bss_start[], bss_end[];
 /* No movie in a session: on as after it, and no field may see a flag of it gone and the next one not yet set. */
 void hook_movie(void)
 {
-    unsigned long sr = ls_mask_irq();
+    unsigned long sr;
 
+    B(QUIET) = 0xFF;
+    PUSHED(0x060261BC);                 /* as the player's end does: the flashes in a fight show a plane that this blanks */
+    sr = ls_mask_irq();
+    B(QUIET) = 0;
     B(MOVIE) = 0;
     B(ARCADE) = 0;
     B(RESTART) = 0xFF;
