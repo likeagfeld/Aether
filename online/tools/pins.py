@@ -32,6 +32,9 @@ KEPT_IDS = {
     # Three Dirty Dwarves: its hook reads the modem behind the game's V-BLANK-OUT routine, no longer before it. Only the time of that read moved.
     "9E1A2E02": "DC541FA7",
     "69E5D321": "ED7B82B4",
+    # Winter Heat: in a wait its hook holds back the VDP2's registers. Only when a picture is shown moved.
+    "C8377E6E": "8B326CAE",
+    "7D2AEB53": "88B108A2",
 }
 
 

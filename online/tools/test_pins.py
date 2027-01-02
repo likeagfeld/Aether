@@ -29,10 +29,11 @@ class Pins(unittest.TestCase):
         self.assertEqual([p for d in table for p in pins.source_problems(d, adapter=True)], [])
 
     def test_an_id_outlives_one_change_that_moves_nothing_in_the_step(self):
-        """Three Dirty Dwarves, both discs: from the data named in KEPT_IDS to other data, once; any change after that needs a new id."""
-        self.assertEqual(sorted(pins.KEPT_IDS), sorted([mkonline.MODEM_IDS["SBTDD3"], mkonline.ADAPTER_IDS["SBTDD3"]]))
-        for adapter in (False, True):
-            row = pins.load(adapter)["SBTDD3"]
+        """Two games, both discs: from the data named in KEPT_IDS to other data, once; any change after that needs a new id."""
+        kept = ("SBTDD3", "SBWH4")
+        self.assertEqual(sorted(pins.KEPT_IDS), sorted(ids[d] for ids in (mkonline.MODEM_IDS, mkonline.ADAPTER_IDS) for d in kept))
+        for adapter, disc in ((a, d) for a in (False, True) for d in kept):
+            row = pins.load(adapter)[disc]
             self.assertNotEqual(row["data"], pins.KEPT_IDS[row["id"]])
             self.assertEqual(pins.disc_problems(dict(row, data=pins.KEPT_IDS[row["id"]]), row["id"], row["data"]), [])
             self.assertEqual(len(pins.disc_problems(row, row["id"], "00000001")), 1)
