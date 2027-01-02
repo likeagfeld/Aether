@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2027-01-02: Does it hold over the adapter with a busier processor?
+
+- **Ran on:** Emulator, rooms of two on the release discs of 590b5a64, the emulated adapter and the emulated NetLink (14400, 15 ms) with the same script; each link once more with extra load, about 2.2 ms of the first processor a picture on average. Pictures looked at, alike over both links
+- **Result:** 503 fields for 500 steps over both; with load 504 over both. Delay 6 to 7 (NetLink 9), with load 7 to 8. Main stack: 2,180 bytes free at the least, 2,108 with load. With load one late scroll on one console over the adapter, the send ring at 48 bytes for a moment; none without. 0 desyncs, equal digests, everybody back in the room
+- **Verdict:** works (emulator)
+- **Raw data:** logs deleted after this entry; the scripts are in `~/sblab/fix`: run12.sh, plays12b.sh, sum.py, change.py
+
 ### 2026-12-31: One play over the adapter, beside the NetLink
 
 - **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at 7b2f1fde

@@ -10,6 +10,14 @@
 
 ## Runs, newest first
 
+### 2027-01-02: Does the car follow an analog stick as it was moved?
+
+- **Ran on:** Emulator, a room of two over the emulated NetLink (14400, 15 ms); the stick positions recorded in a race on a real 3D pad, played back in every picture
+- **Result:** Yes. In the race the game's steering value is the stick's of 7 steps before, 0 of 1,150 steps differ, and each stick position gives one steering value. The game takes the kind of pad only when a screen or a race starts: a pad switched to analog during a race steers as a D-pad until the next one. The original game has the same rule
+- **Still open:** why one of two real races felt worse. The only difference found is the delay, 10 steps against 8; not proven
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix/rs`: go.sh, stick.py, race.py, o-b, o-late
+
 ### 2026-12-27: Can a watcher go through the players' views with L and R, and does the sound follow?
 
 - **Ran on:** Emulator, rooms of five and of four consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive; each console's sound written to a file
