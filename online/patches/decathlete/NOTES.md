@@ -37,6 +37,9 @@ Text 0x06003240-0x06003FF7 and 0x06055780-0x06055FFF, bss 0x06002100-, the share
 - The game's vblank callback (0x0603B25C) keeps its drawing and sound: scroll map 0x06039914, two palettes 0x0603780A,
   the sound command queue 0x0603A28A. Its two counters, 0x0605024C (+1, the events' clock) and 0x06050258 (+109), go to
   words of the hook's in a session (patch()) and the step counts the game's.
+- **A late step needs no help** (emulator, 2027-01-02): the picture is interlaced (slInitSystem type 29, one field a frame), so the VDP1 changes
+  its frame buffer every field and the athletes keep up with the ground. Holding SGL's registers back in a wait, as Winter Heat's hook does
+  for its events, puts them a frame apart. `late-frame.md` on claude/experiment-log has the runs.
 - Background reads: the loading screen before an event polls how many are not in yet (0x06022EE2, called at 0x0602BD16)
   and moves on at 0. Each drive gets there at its own picture, so hook_reads stays in that one step until they are in.
   Every other read is waited for in place, without a step.
