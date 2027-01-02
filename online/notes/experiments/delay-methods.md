@@ -6,9 +6,17 @@
 
 **Setup:** Two-minute paint runs or real games with the same input. "Edge" is the old name of Per player. Stalled = time the picture stood still; behind = how far the game fell behind real time.
 
-**Read this first:** Fixed 12 holds only on a clean line; Fixed 8 and 10 fell behind; At breaks never rose under constant input. Numbers cannot say which one feels better.
+**Read this first:** Fixed 12 holds only on a clean line; Fixed 8 and 10 fell behind; At breaks never rose under constant input, and in Winter Heat it met no break in 5 minutes. Numbers cannot say which one feels better.
 
 ## Runs, newest first
+
+### 2027-01-02: Do a chosen Fixed number, measured Fixed and At breaks play in real games?
+
+- **Ran on:** 2 emulated consoles on one Mac, 14,400 bps and 15 ms each way in the line, pads driven by script, Aether's menu, about 5 minutes a game; helper of claude/room-choices-helper, games 1-4 at 5ff31c60, 5-7 at f929dd1e
+- **Result:** All 7 games in step to the end (digests equal) and back in the room. Saturn Bomberman at 60 steps/s except at the same loads of each game: Fixed 12 held 12 from frame 0; At breaks went 6, 10, 9 and then 17 at a break, though the consoles asked for 11: every wait before the break had added 3 to the raise put off. After the fix (f929dd1e) 6, 11, 10, 11. Winter Heat with measured Fixed, At breaks and Adaptive ran at 10-30 steps/s (30 is its full speed) with the Mac's load at 13-58, so its feel says nothing. At breaks met no break there in 5 minutes, before and after the fix: 6 all the time.
+- **Open:** In the slow Adaptive game of Winter Heat the delay stood at 15 for about 100 s though the helper wanted 4-5; the script's constant presses may be why (a lowering needs two equal pad frames in a row). To be repeated on a calm Mac.
+- **Verdict:** works (Saturn Bomberman); unclear (Winter Heat)
+- **Raw data:** \~/sblab/room-settings-2027-01-02/logs (before-fix: games 1-4)
 
 ### 2026-12-23: Does Winter Heat driven by script reach real play on 2 Saturns?
 
