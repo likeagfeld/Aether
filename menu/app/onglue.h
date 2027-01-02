@@ -5,6 +5,7 @@
 #include "sbc.h"
 #include "linkrtt.h"
 #include "onmodem.h"
+#include "onpick.h"
 #include "onui.h"
 #include "onstamp.h"
 #include "onupdate.h"
@@ -32,8 +33,7 @@
 /* A line is a disc when its id and seats are not 0 and it has the tab */
 #define OM_IDX_LINE  384u
 #define OM_IDX_TITLE 33u                    /* a title kept (the payload's 32 and its end) */
-#define OM_GLUE_GAMES SB_MAX_GAMES          /* Change game's list: the most one GAMES read gives */
-#define OM_GLUE_PICK  48u                   /* its rows when made from the card alone (onpicker.c) */
+#define OM_GLUE_GAMES 96u                   /* the card's online games kept (oncache.c) */
 typedef int (*om_idx_read_fn)(uint32_t off, void *dst, uint32_t len);
 typedef struct {
     uint32_t id;
@@ -83,11 +83,8 @@ typedef struct {
     link_rtt_t line;                        /* what our helper was told of our line (linkrtt.h) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t refusal;                        /* the last ROOM's note (a new one ends a refused JOIN) */
-    uint8_t n_games;                        /* Change game's list: [0] our room's game */
-    uint8_t games_gen;                      /* counts the lists made */
-    uint32_t game_id[OM_GLUE_PICK];
-    uint8_t n_not_all;                      /* the room's games we have but not everyone does, */
-    uint32_t not_all_id[OM_GLUE_GAMES], someone_has;    /* and bit k of someone_has: another member has not_all_id[k] */
+    uint8_t games_gen;                      /* counts the GAMES reads (Change game), kept in g_cache_has */
+    uint8_t list_whole;                     /* and the last one had every row: a game of ours with none is not in it */
     char flags_among[OM_NAME_MAX + 1];      /* the one other member when those were read ("": none, or several) */
     uint8_t touched;
     uint8_t page, have_read, rooms_gen, room_gen, n_inv;   /* have_read: OM_GH_*, on this call */
@@ -147,7 +144,12 @@ uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);
 int om_glue_exit(om_glue *g);
 /* the helper's remote pad (PAD, debug) at frame in SGL's PER_DGT_* bits, 0: none */
 uint16_t om_glue_pad(uint32_t frame);
-/* Change game's A on a game not everyone has. */
+/* oncache.c: the card's online games by id, each with its library entry and who in our room has it (OM_HAS_*) */
+extern uint32_t g_cache_id[OM_GLUE_GAMES];
+extern uint16_t g_cache_lib[OM_GLUE_GAMES];
+extern uint8_t g_cache_has[OM_GLUE_GAMES];
+extern uint8_t g_cache_n, g_cache_ok;       /* g_cache_ok: the card answered all of the read */
+/* Change game's A on a game not everyone has (k: its place in the cache, -1: it has none). */
 const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
 /* ... and the one player who lacks it, or NULL: none, or not known. Known only when we host, nobody else has it and
  * the room has one other member (the invited not counted), the same one the flags were read with */

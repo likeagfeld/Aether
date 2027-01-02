@@ -4,8 +4,7 @@
 #include <stdint.h>
 #include "oncall.h"
 enum { OM_LE_NONE, OM_LE_STEP_OK, OM_LE_STEP_FAIL, OM_LE_NAME_TAKEN, OM_LE_INVITE, OM_LE_ROOM, OM_LE_START,
-       OM_LE_BACK, OM_LE_LINK_LOST, OM_LE_RECONNECTED, OM_LE_LEFT, OM_LE_REFUSED, OM_LE_GAMES, OM_LE_INVITED };
-/* GAMES: Change game's list read (step: its rows, row 0 the room's own; 0: not read) */
+       OM_LE_BACK, OM_LE_LINK_LOST, OM_LE_RECONNECTED, OM_LE_LEFT, OM_LE_REFUSED, OM_LE_INVITED };
 typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /* who = inviter, room = its host */
 
 /* INVITE's b is the link's own id of the player (sbc's peer idx), never a screen row; ANSWER's a the inviting room's,
@@ -15,8 +14,7 @@ enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM
        OM_LA_CANCEL, OM_LA_PRIVATE, OM_LA_GAMES, OM_LA_SETGAME, OM_LA_ASKJOIN, OM_LA_DELAY, OM_LA_PINGS };
 /* PRIVATE: a 1 by invite only, 0 open (ROOM_DO 7) */
 /* MOVE: the host seats member b (the room's m[] index) at seat a (OM_LA_SEAT_NONE: watching); KICK: removes member b */
-/* SETGAME: a 0, b Change game's row (0: the room's own); a 1 (the host's yes to "Remove NAME and play it?"), b the
- * game's id: onui's rm is taken out of the room first */
+/* SETGAME: b the game's id; a 1 (the host's yes to "Remove NAME and play it?"): onui's rm is taken out of the room first */
 #define OM_LA_SEAT_NONE 0xFFu
 typedef struct { uint8_t kind, a; uint32_t b; } om_lact;
 #endif

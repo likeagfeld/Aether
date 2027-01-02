@@ -60,8 +60,6 @@ typedef struct om_onui {
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
-    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onpicker.c); A picks row sel, 0 the
-                                            * room's own game */
     int8_t act_m;                          /* their member (-1: an open seat), */
     char act_name[OM_NAME_MAX + 1];        /* and its name: its place in the list changes when others leave */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
@@ -72,7 +70,8 @@ typedef struct om_onui {
     const char *news;                      /* the room's news on its head (onroomview.c) while news_n frames are left */
     uint16_t news_n;
     char rm[OM_NAME_MAX + 1];              /* OM_DL_REMOVE: the player who lacks the game picked, */
-    uint32_t rm_game;                      /* and that game (the link's id of it) */
+    uint32_t rm_game;                      /* and that game (the link's id of it); OM_SC_CHANGE_GAME: the one A picks
+                                            * (onpicker.c), 0: none, or the room's own */
     uint8_t upd_key;                       /* OM_DL_UPDATE's answer for onupdate.c: 1 yes, 2 later */
     uint8_t upd_bar;                       /* OM_DL_UPDATING: percent + 1 (0: no bar) */
 } om_onui;

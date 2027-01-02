@@ -10,6 +10,7 @@
 static Uint16 s_prev;
 static Uint16 s_pk, s_latch;   /* the keys at the last peek; presses seen there, for the poll */
 static Uint16 s_rep, s_repd;   /* s_repd: the keys the last poll reported only because they auto-repeated */
+static Uint8 s_start;   /* polls since a Start that waits went down, from 1; 0: none waits */
 static Uint16 s_repm = PER_DGT_KU | PER_DGT_KD | PER_DGT_TL | PER_DGT_TR;
 
 Uint16 om_pad_remote;
@@ -31,7 +32,7 @@ Uint16 om_pad_held(void)
     return (Uint16)((Per_Connect1 ? ~Smpc_Peripheral[0].data : 0) | remote());
 }
 
-void om_pad_prime(void) { s_prev = s_pk = om_pad_held(); s_rep = 0; s_latch = 0; s_repd = 0; }
+void om_pad_prime(void) { s_prev = s_pk = om_pad_held(); s_rep = 0; s_latch = 0; s_repd = 0; s_start = 0; }
 
 Uint16 om_pad_repeated(void) { return s_repd; }
 
@@ -55,6 +56,7 @@ Uint16 om_pad_poll(void)
     om_fakepad_tick();
 #endif
     const Uint16 rep = s_repm;
+    if (s_start) s_start++;
     OM_HANG_BEAT();                 /* every interactive loop polls once a frame: the hang watchdog's beat */
     Uint16 cur = om_pad_held(), newly = (Uint16)((cur & ~s_prev) | s_latch);   /* + the peeks' presses */
     s_repd = 0;
@@ -70,9 +72,23 @@ Uint16 om_pad_poll(void)
     return newly;
 }
 
+#define ABC (PER_DGT_TA | PER_DGT_TB | PER_DGT_TC)
+Uint16 om_pad_start_alone(Uint16 fresh)
+{
+    if (fresh & PER_DGT_ST) s_start = 1;
+    fresh &= (Uint16)~PER_DGT_ST;
+    if (((s_prev | fresh) & ABC) || s_start > OM_PAD_START_WAIT + 1)   /* past it: another screen polled meanwhile */
+        s_start = 0;
+    else if (s_start && (s_start > OM_PAD_START_WAIT || !(s_prev & PER_DGT_ST))) {
+        s_start = 0;
+        fresh |= PER_DGT_ST;
+    }
+    return fresh;
+}
+
 int om_pad_soft_reset(Uint16 held)
 {
-    const Uint16 m = PER_DGT_TA | PER_DGT_TB | PER_DGT_TC | PER_DGT_ST;   /* A+B+C+Start */
+    const Uint16 m = ABC | PER_DGT_ST;
     return (held & m) == m;
 }
 

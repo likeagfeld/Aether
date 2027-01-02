@@ -166,6 +166,7 @@ const char *lib_path(uint16_t e)
 uint16_t lib_dir(const char *dir) { return !strcmp(dir, "NOT ON THE CARD") ? 0xFFFFu : (uint16_t)(dir[0] - 'A'); }
 uint32_t g_frames, g_fps = 60;                 /* onnet.c's frame clock */
 om_onui g_on_ui;
+om_card g_card;
 uint8_t g_n_online, g_launch_due;
 /* what link_shutdown lets go of beside it */
 om_on_keep om_online_keep;
@@ -501,13 +502,20 @@ static void disc_stamps(void)
     }
 
     online();                                        /* more discs than the table holds: the file itself says */
-    g_cache_n = OM_GLUE_PICK;
-    for (i = 0; i < (int)OM_GLUE_PICK; i++) { g_cache_id[i] = 0xC0000000u + (uint32_t)i; g_cache_lib[i] = 0; }
+    g_cache_n = OM_GLUE_GAMES;
+    for (i = 0; i < (int)OM_GLUE_GAMES; i++) { g_cache_id[i] = 0xC0000000u + (uint32_t)i; g_cache_lib[i] = 0; }
     memset(out, 0xEE, sizeof out);
     CHECK_INT(disc_stamp(0xA0070004u, 1, out), OM_DS_READ);
     CHECK(!memcmp(out, k_stamp, 64));
     CHECK_INT(disc_stamp(0xB0000001u, 1, out), OM_DS_ABSENT);
     CHECK_INT(open_files(), 0);
+    g_card.lib.count = 3;                            /* and which game a disc past the table is (Change game's A) */
+    g_cache_lib[0] = 2;
+    for (i = 1; i < (int)OM_GLUE_GAMES; i++) g_cache_lib[i] = 3;
+    CHECK_INT(disc_id(2), 0xC0000000u); CHECK_INT(disc_id(0), 0xA0070001u); CHECK_INT(open_files(), 0);
+    g_on_link.stage = OM_GS_ONLINE; g_on_link.due = 1;
+    CHECK_INT(disc_id(0), 0);                        /* a reply is due: the card is not read */
+    g_on_link.due = 0;
     idx_close();
     link_shutdown();                                 /* the reader is the link's again after a shutdown, and the */
     CHECK(g_on_link.disc_read == disc_stamp);                   /* call that sends its stamps is the shared client's own */

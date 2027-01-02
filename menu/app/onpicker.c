@@ -1,13 +1,12 @@
 /* menu/app/onpicker.c -- Change game: the room's games as the library's list, and A on one of them. BSD-3-Clause. */
 #include "onparts.h"
+#include <string.h>
 #include "anim.h"
 #include "onabi.h"
 #include "onpick.h"
 #include "status.h"
 
 uint8_t g_pick_ready, g_pick_changed, g_pick_checking, g_pick_gen, g_games_due;
-uint16_t g_not_all_lib[OM_GLUE_GAMES];
-static uint16_t s_pick_lib[OM_GLUE_PICK];               /* g_on_link.gid's games as library entries */
 
 int pick_cache_read(void)
 {   /* the player's: one try, after OM_IDX_TRIES too, or nothing would ever ask again. 0: not answered */
@@ -17,22 +16,13 @@ int pick_cache_read(void)
 
 void pick_map(void)
 {
-    uint8_t k;
-    for (k = 0; k < g_on_link.n_games; k++) s_pick_lib[k] = lib_cached(g_on_link.game_id[k]);
-    for (k = 0; k < g_on_link.n_not_all; k++) g_not_all_lib[k] = lib_cached(g_on_link.not_all_id[k]);
-    om_onpick_set(s_pick_lib, g_on_link.n_games);
-    g_on_ui.n_games = g_on_link.n_games;
+    om_onpick_set(g_cache_lib, g_cache_has, g_cache_n, lib_cached(g_on_link.room_game), g_on_link.list_whole);
 }
 
 void pick_list_card(void)
 {
-    uint8_t k;
-    g_on_link.game_id[0] = g_on_link.room_game;
-    g_on_link.n_games = 1;
-    g_on_link.n_not_all = 0;
-    g_on_link.someone_has = 0;
-    for (k = 0; k < g_cache_n && g_on_link.n_games < OM_GLUE_PICK; k++)
-        if (g_cache_id[k] != g_on_link.room_game) g_on_link.game_id[g_on_link.n_games++] = g_cache_id[k];
+    memset(g_cache_has, OM_HAS_UNREAD, sizeof g_cache_has);
+    g_on_link.list_whole = 0;
     pick_map();
     om_online_fill = om_onpick_fill;
     g_pick_gen = g_on_link.games_gen;
@@ -52,23 +42,20 @@ void pick_answer(void)
 {
     if (!g_pick_ready || g_on_link.games_gen == g_pick_gen) return;
     g_pick_gen = g_on_link.games_gen;
-    if (g_on_link.n_games) {
-        pick_map();
-        g_pick_changed = 1;
-    } else
-        pick_list_card();                               /* none read: the card's list stays */
+    pick_map();
+    g_pick_changed = 1;
     g_pick_checking = 0;
 }
 
 int pick_refused(uint16_t at)
 {   /* one player lacks it, and we host: asked whether to remove them and play it */
     char line[OM_TOAST_MSG];
-    int k = om_onpick_match(g_not_all_lib, g_on_link.n_not_all, at);
+    int k = om_onpick_place(at);
     const char *who = om_glue_lacker(&g_on_link, &g_on_ui, k);
     if (who) {
-        om_onui_remove_q(&g_on_ui, who, g_on_link.not_all_id[k]);
+        om_onui_remove_q(&g_on_ui, who, g_cache_id[k]);
         if (g_on_ui.dl == OM_DL_REMOVE) {               /* its title: read on the next quiet frame */
-            if (!*title_of(g_on_link.not_all_id[k], 0)) { g_title_asked = g_on_link.not_all_id[k]; g_title_missing = 1; }
+            if (!*title_of(g_cache_id[k], 0)) { g_title_asked = g_cache_id[k]; g_title_missing = 1; }
             return 1;
         }
     }
@@ -77,11 +64,13 @@ int pick_refused(uint16_t at)
 }
 
 uint32_t pick_take(uint16_t at)
-{
-    int k = om_onpick_find(at);
+{   /* a game no row came for is asked for too: the helper says who lacks it */
+    uint32_t id = 0;
+    int k = om_onpick_place(at);
     if (g_on_ui.sc != OM_SC_CHANGE_GAME) return OM_ON_F_BACK;
-    if (k < 0) return pick_refused(at) ? OM_ON_F_OK : 0;
-    g_on_ui.sel = (uint8_t)k;
+    if (!om_onpick_lacked(at)) id = k >= 0 ? g_cache_id[k] : disc_id(at);
+    if (!id) return pick_refused(at) ? OM_ON_F_OK : 0;
+    g_on_ui.rm_game = id == g_on_link.room_game ? 0 : id;
     om_onui_press(&g_on_ui, OM_PK_A);
     link_pressed();
     return OM_ON_F_OK;

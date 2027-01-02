@@ -129,35 +129,27 @@ static void game_set_removing(om_glue *g, const om_onui *ui, uint32_t id)
     if (sbc_room_do(SB_RO_KICK, g->member_idx[other], 0) >= 0) game_set(g, id);
 }
 
-static void games_sort_out(om_glue *g, const sb_games_t *games)
+static void game_row(const sb_game_t *row, void *ctx)
 {   /* HERE: we have it; PLAYABLE: everyone has */
-    int i;
-    g->game_id[g->n_games++] = 0;                       /* the room's own, when it is among them */
-    for (i = 0; i < games->n && g->n_games < OM_GLUE_GAMES; i++) {
-        const sb_game_t *game = &games->game[i];
-        if (!(game->flags & SB_GAME_HERE)) continue;
-        if (game->flags & SB_GAME_PLAYABLE) {
-            if (game->id == g->room_game) g->game_id[0] = g->room_game;
-            else g->game_id[g->n_games++] = game->id;
-        } else if (g->n_not_all < OM_GLUE_GAMES) {
-            if (game->flags & SB_GAME_THEIRS) g->someone_has |= 1u << g->n_not_all;
-            g->not_all_id[g->n_not_all++] = game->id;
-        }
-    }
+    uint8_t k;
+    (void)ctx;
+    if (!(row->flags & SB_GAME_HERE)) return;
+    for (k = 0; k < g_cache_n; k++)
+        if (g_cache_id[k] == row->id)
+            g_cache_has[k] = row->flags & SB_GAME_PLAYABLE ? OM_HAS_ALL : row->flags & SB_GAME_THEIRS ? OM_HAS_SOME : OM_HAS_WE;
 }
 
 static void act_games(om_glue *g, om_onui *ui)
-{
-    sb_games_t games;
-    int other;
-    g->n_games = g->n_not_all = 0;
-    g->someone_has = 0;
-    if (sbc_games(&games)) games_sort_out(g, &games);
-    other = sole_other(ui);
+{   /* a read that broke off: what came of it stands, the rest is not known */
+    uint8_t flags = 0;
+    int other = sole_other(ui);
+    memset(g_cache_has, OM_HAS_UNREAD, sizeof g_cache_has);
+    g->list_whole = sbc_games(&flags, game_row, 0) && !(flags & (SB_F_GAMES_BUSY | SB_F_GAMES_PART)) &&
+                    g_cache_n < OM_GLUE_GAMES &&        /* else a disc may have no place in the cache */
+                    !g->my_games_tries && !g->my_games_unread;      /* else the helper does not know ours yet */
     g->flags_among[0] = 0;
     if (other >= 0) strcpy(g->flags_among, ui->room.m[other].name);
     g->games_gen++;
-    ui_event(ui, OM_LE_GAMES, g->n_games, 0);
 }
 
 /* --- a request --- */
@@ -193,7 +185,7 @@ static int room_act(om_glue *g, om_onui *ui, const om_lact *act, uint32_t frame)
     case OM_LA_GAMES:   act_games(g, ui); break;
     case OM_LA_SETGAME:
         if (act->a) game_set_removing(g, ui, act->b);
-        else if (act->b && act->b < g->n_games) game_set(g, g->game_id[act->b]);
+        else if (act->b) game_set(g, act->b);
         break;
     case OM_LA_WAIT:    sbc_room_wait(true); break;
     case OM_LA_UNWAIT:  sbc_room_wait(false); break;
@@ -233,9 +225,9 @@ void act_send(om_glue *g, om_onui *ui, uint32_t frame)
 const char *om_glue_missing(const om_glue *g, const om_onui *ui, int k, char *out, uint32_t cap)
 {
     static const char k_one[] = " doesn't have this game", k_many[] = " don't have this game";
-    int i, n = 0, known = k >= 0 && k < g->n_not_all;
+    int i, n = 0, has = k < 0 ? OM_HAS_UNREAD : g_cache_has[k];
     out[0] = 0;
-    for (i = 0; known && !((g->someone_has >> k) & 1u) && i < ui->room.n; i++) {
+    for (i = 0; has == OM_HAS_WE && i < ui->room.n; i++) {
         const char *name = ui->room.m[i].name;
         if (!strcmp(name, ui->me) || ui->room.m[i].role == OM_RM_INVITED) continue;
         if (strlen(out) + strlen(name) + 25u > cap) {   /* too many names for the line */
@@ -246,14 +238,15 @@ const char *om_glue_missing(const om_glue *g, const om_onui *ui, int k, char *ou
         strcat(out, name);
     }
     if (n) strcat(out, n > 1 ? k_many : k_one);
-    else strcpy(out, known ? "Not everyone here has this game" : "Not available online");
+    else strcpy(out, has != OM_HAS_UNREAD ? "Not everyone here has this game" :
+                     g->list_whole ? "Not available online" : "Not possible right now");
     return out;
 }
 
 const char *om_glue_lacker(const om_glue *g, const om_onui *ui, int k)
 {
     int other;
-    if (!ui->is_host || k < 0 || k >= g->n_not_all || ((g->someone_has >> k) & 1u)) return 0;
+    if (!ui->is_host || k < 0 || g_cache_has[k] != OM_HAS_WE) return 0;
     other = sole_other(ui);
     if (other < 0 || strcmp(ui->room.m[other].name, g->flags_among)) return 0;
     return ui->room.m[other].name;
