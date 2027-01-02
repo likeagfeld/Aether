@@ -189,14 +189,19 @@ class Source(unittest.TestCase):
         self.assertRegex(hook_src(), r"unsigned char fake\[BC_RECS \* BC_REC\] __attribute__\(\(aligned\(4\)\)\)")
 
     def test_session_table_literals(self):
-        """Every game literal of SGL's table pointer, pointed at G.per on arm and back on disarm."""
+        """Every game literal of SGL's table pointer, pointed at G.per in a session."""
         src = hook_src()
         lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1)
         self.assertEqual([int(x, 16) for x in re.findall(r"0x[0-9A-F]+", lits)],
                          [0x060237C0, 0x060328D0, 0x06041114, 0x0020B0A0, 0x002107C4, 0x00210828, 0x00210868])
         self.assertIn("    G.per = G.fake;\n    per_point((unsigned long)&G.per);", body(src, "static void __attribute__((noinline)) table(void)"))
         self.assertNotIn("per_point", body(src, "static void __attribute__((noinline)) arm(void)"))      # through table()
-        self.assertIn("per_point(SGL_PER);", body(src, "static void disarm(void)"))
+
+    def test_a_lost_call_goes_back_to_the_room(self):
+        """ls_next never comes back without the run's bundle (test_lsnet): a step has no way to play on alone."""
+        src = hook_src()
+        self.assertIn("#define LS_DROP_RESETS", src)
+        self.assertIn("    ls_next();\n    take();", body(src, "static void __attribute__((noinline)) step_with(ls_pad pad)"))
 
     def test_a_run_is_after_slsynch(self):
         b = body(src := hook_src(), "void hook_synch(void)")

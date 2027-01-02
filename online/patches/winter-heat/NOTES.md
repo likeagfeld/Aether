@@ -71,7 +71,7 @@ pad counts, so nobody plays alone there.
 
 - `WINTER_HEAT`, 0x8C8 bytes: options and records with a sum over them (0x0602637A). The online disc uses `WINTERHT_ON`, so the
   retail save is never touched. The host's is kept in memory for the whole session; only the host's console writes back. The boot
-  always writes the save. After a lost call a guest's save answers "saved" but is kept nowhere.
+  always writes the save.
 - **Nothing is locked.**
 
 ## Runs
@@ -88,3 +88,8 @@ pad counts, so nobody plays alone there.
 
 - Events 8 to 11 with four players.
 - Whether a real Saturn's reset alone brings the 320 clock back is not known; Sega's manual does not say.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the first event: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

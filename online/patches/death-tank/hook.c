@@ -23,6 +23,7 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG

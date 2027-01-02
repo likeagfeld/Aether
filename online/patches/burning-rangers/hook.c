@@ -75,6 +75,7 @@
 #define LS_SEATS 2
 #define LS_MOVIE
 #define LS_PADW  4
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
 #define LS_STUCK_ATTR __attribute__((section(".hbss2")))
 #define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */

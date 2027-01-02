@@ -71,7 +71,7 @@ bytes** (0x0600CCA8); before that the first online step hung. Left alone: which 
 
 - `FIGHTERS_MM`, 0x574 bytes: options and unlocks, without a sum. The online disc uses `FIGHTERS_ON`, so the retail save is never
   touched. The host's is kept in memory for the whole session; only the host's console writes back. Saved when Options are
-  left and after matches. After a lost call a guest's save answers "saved" but is kept nowhere.
+  left and after matches.
 - **Everything is open in a fresh save**: all fighters (+0xA8), all option lines (+0x102), all nine courses (+0x104) and four more
   flags (+0x185 to +0x188).
 
@@ -88,3 +88,8 @@ bytes** (0x0600CCA8); before that the first online step hung. Left alone: which 
 - One split in November's runs, in a match against the computer, was never explained. The four changes for the second
   processor came later.
 - In a load the MiSTer once stood still while the other console went on; the core was suspected.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in a match: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

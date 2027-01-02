@@ -87,3 +87,8 @@ from the shared pads. Rapid fire (0x0601C88C) and the key settings (0x0601C8D4) 
 
 - Leaving during a load waits until the load is over.
 - Not played: the later stages and the ending, SCORE ATTACK, screen mode ARCADE.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the pause menu of stage 1: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

@@ -44,6 +44,7 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_SENDS_SYNC               /* a console whose movie ended holds it with LS_PAD_SYNC until every seat's has */
 #define LS_PARTS_AT                 /* the first check that differs says which random state split */
 #define LS_WAIT_SPIN() wait_watch() /* a held pass still leaves on A+B+C+Start (SGL reads the pads every field) */

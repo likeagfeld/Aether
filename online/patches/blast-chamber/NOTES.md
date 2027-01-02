@@ -75,3 +75,8 @@ pad plays in either mode with its D-pad and buttons. Without a session the disc 
 ## Open
 
 - A whole match on real Saturns, and a tap plugged in there.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in a match: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

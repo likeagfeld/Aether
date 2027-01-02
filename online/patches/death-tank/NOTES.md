@@ -50,8 +50,7 @@ track 21 plays, and with no such track the game waits for ever.
 ## Saves and unlocks
 
 - `_DEATHTANK_`, 0xC80 bytes: the statistics page, 100 names. The online disc uses `DEATHTNK_ON`, so the retail save is never
-  touched. Read at the boot, written after a game's final results; only the host's console writes back. After a lost call a
-  guest's save answers "saved" but is kept nowhere.
+  touched. Read at the boot, written after a game's final results; only the host's console writes back.
 - **Nothing is locked** in the game itself. The seventh tank needs a seventh player.
 
 ## Runs
@@ -64,3 +63,8 @@ track 21 plays, and with no such track the game waits for ever.
 ## Open
 
 - A round can stall when the last tanks stand on ground dug flat and nobody can finish the others. No round timer was seen.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in a round: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

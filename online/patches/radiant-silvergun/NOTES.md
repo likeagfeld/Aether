@@ -82,3 +82,8 @@ place for the first file. The IP's last jump goes to a stub that takes the hook 
 - Stages 4 and 6 and the ending were not played in a session.
 - When a player leaves during a movie that ends by itself, the other one gets out of it only with START.
 - What the music of a watching console does when its drive was not yet still.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the first stage's opening: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

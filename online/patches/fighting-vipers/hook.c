@@ -24,6 +24,7 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_LEAVE_QUIET 20           /* fields with no main-loop pass (a load) before hook_vbl watches A+B+C+Start */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */

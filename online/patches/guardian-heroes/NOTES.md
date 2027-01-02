@@ -52,13 +52,11 @@ IP at 0x2000 bytes with the hook behind it.
 - **The game keeps MACL across calls**: built with `-mhitachi`.
 - **Leaving** works while a console waits for one who is gone, too, but not while the picture is off. A+B+C+START is the game's
   own reset, which saves first (0x06004A5A).
-- After a lost call the game plays on with the console's own pads.
 
 ## Saves and unlocks
 
 - `GUARDIAN_HE`, 0x488 bytes: options, buttons, fighters, stages, endings, continues. The online disc uses `GUARDIAN_ON`, so the
-  retail save is never touched. The host's is kept in memory for the whole session; only the host's console writes back. After
-  a lost call a guest's save answers "saved" but is kept nowhere.
+  retail save is never touched. The host's is kept in memory for the whole session; only the host's console writes back.
 - **Everything is open**: a fresh save has all fighters, stages, endings and the last option tier, and the game no longer asks
   about locked stages and options, so an older save has those too.
 
@@ -75,3 +73,8 @@ IP at 0x2000 bytes with the hook behind it.
 
 - The story past its first stages on real consoles.
 - A session started without a second player's disc made a real Saturn reset once (2026-12-13).
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the story's first scene: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

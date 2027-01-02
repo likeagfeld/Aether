@@ -33,6 +33,7 @@
 
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_RX_ATTR T2 __attribute__((noinline))
 #define LS_RUN_ATTR T2
 #define LS_PARTS
