@@ -40,6 +40,7 @@ COLD_OS = frozenset({
     "menu/app/themes.c", "menu/app/drive.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
     "menu/src/settings.c", "menu/src/theme.c", "menu/src/plist.c", "menu/src/isodir.c", "menu/src/match.c",
     "menu/src/sysid.c", "menu/src/libidx.c", "menu/src/gamesdb.c", "menu/src/libsort.c",
+    "menu/app/onidxscan.c", "menu/src/onterms.c",   # Aether Online's, which has no room for them
     "menu/app/fwcheck.c",   # once at boot; -O2 1,116 B vs -Os 1,036 B text
     # once per launch (the loader choice, PERGAME.INI lookup, game id); the Task 15 ruling moved pergame.c
     # and gameid.c here for Task 18 -- Task 17 links them first (docs/ledger.md)
@@ -530,7 +531,8 @@ SATIO = ROOT / "menu" / "lib" / "saturn-io"
 ON_BASE, ON_END = 0x00226000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
 ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c", "linkspeed.c", "linkheld.c")
-ONLINE_MENUS_OWN = frozenset({"online.c", "onlinerow.c", "onini.c"})   # named on*.c, but the menu's: it loads ONLINE.BIN
+# named on*.c, but the menu's: what loads ONLINE.BIN, and two that call nothing of it and have no room there
+ONLINE_MENUS_OWN = frozenset({"online.c", "onlinerow.c", "onini.c", "onidxscan.c", "onterms.c"})
 
 
 def online_files(folder: Path) -> list[Path]:

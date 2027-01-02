@@ -1,6 +1,6 @@
 /* menu/app/onidxscan.c -- ONLINE.IDX's lines, streamed (onglue.h om_idx_*): "ID SEATS MIN PER DIR<tab>TITLE", then
  * perhaps <tab>SHOWN and <tab>CWX. BSD-3-Clause. */
-#include "onglue.h"
+#include "onidx.h"
 #include <string.h>
 
 #define PIECE 64u                                       /* read at a time */
