@@ -13,7 +13,11 @@ Uint16 om_pad_repeated(void);
 /* Takes what is held now as already seen, so a button held across a screen change (the boot animation's skip) is not
  * a fresh press on the next screen's first om_pad_poll. Does not advance the fake pad script. */
 void om_pad_prime(void);
-int om_pad_soft_reset(Uint16 held);
+/* A+B+C+Start pressed unevenly is no Start: the last om_pad_poll's presses with Start held back until it comes up, at
+ * most OM_PAD_START_WAIT polls, and dropped if A, B or C is down. Called after every poll while its screen shows */
+#define OM_PAD_START_WAIT 4
+Uint16 om_pad_start_alone(Uint16 fresh);
+int om_pad_soft_reset(Uint16 held);         /* A+B+C+Start */
 /* the buttons that auto-repeat when held (default: Up, Down, L, R); the menu sets Up/Down and wherever the button map
  * put Page up / Page down, so a button that means Play or Back never repeats */
 void om_pad_set_repeat(Uint16 mask);

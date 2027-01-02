@@ -165,6 +165,14 @@ M = [
  ("invite: the next one told while one waits", "menu/app/ongluerooms.c", " || (!told && (ui->badge || open))) continue;", ") continue;\n        (void)open;", "test_oninvite"),
  ("invite: its answer has no room of its own", "menu/src/onuidialog.c", "onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 1);", "onui_ask_link(ui, OM_LA_ANSWER, 0, 1);", "test_onuibox"),
  ("card: a room mate without a number", "menu/src/onuiroom.c", "member->peer ? member->peer : NO_PEER;", "0;", "test_onuibox"),
+ ("reset: Start acts as it goes down", "menu/ui/pad.c", "    if (fresh & PER_DGT_ST) s_start = 1;\n", "    return fresh;\n", "test_padstart"),
+ ("reset: Start beside A, B or C", "menu/ui/pad.c", "((s_prev | fresh) & ABC) || ", "", "test_padstart"),
+ ("reset: only all four together end the wait", "menu/ui/pad.c", "((s_prev | fresh) & ABC)", "((s_prev & ABC) == ABC)", "test_padstart"),
+ ("reset: a tap between two polls not looked at", "menu/ui/pad.c", "((s_prev | fresh) & ABC)", "(s_prev & ABC)", "test_padstart"),
+ ("reset: Start waits three polls, not four", "menu/ui/pad.h", "#define OM_PAD_START_WAIT 4", "#define OM_PAD_START_WAIT 3", "test_padstart"),
+ ("reset: a short Start waits to the end", "menu/ui/pad.c", " || !(s_prev & PER_DGT_ST))) {", ")) {", "test_padstart"),
+ ("reset: a Start from before a launch acts after it", "menu/ui/pad.c", " || s_start > OM_PAD_START_WAIT + 1)", ")", "test_padstart"),
+ ("reset: a new screen keeps the old one's Start", "menu/ui/pad.c", "s_repd = 0; s_start = 0; }", "s_repd = 0; }", "test_padstart"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0

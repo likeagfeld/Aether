@@ -189,6 +189,9 @@ CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../l
 # a call nobody answers on, hung up at its own speed: onmodem.c's modem_drop over the same bus
 EXTRA_test_linkdrop := ../app/onmodem.c ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c fake_console.c
 CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem) $(ONPARTS) -DTVSTAT=0u
+# the reset's Start on the Online screens: the real pad reading over a scripted pad
+EXTRA_test_padstart := ../ui/pad.c
+CFLAGS_test_padstart := -Istub_sgl -I../ui
 # the WiFi adapter on controller port 2 beside SGL's pad reading
 CFLAGS_test_onport2 := -Istub $(ONPARTS) -DSB_P2LINK
 # every register access of a call, in its order
