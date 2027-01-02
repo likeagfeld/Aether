@@ -7,7 +7,7 @@ GAMES = {
                  save=0x002FC000, cart="Extended RAM (4MB)"),
 }
 
-def xvsf_bits(run, seat):
+def xvsf_bits(run, seat=1):
     """A or Start by turns through the titles and the select screens, both seats."""
     k = run % 120
     return 0x0800 if k < 4 and seat == 0 else 0x0400 if 60 <= k < 64 else 0

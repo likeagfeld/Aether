@@ -59,6 +59,7 @@ HOOKS = {
     "elevator-action": ([], "static unsigned char ports_[4] = {0xF0, 1, 0xF0, 0}, rec_[4] = {0, 2};\nstatic struct { unsigned short own; } G;\n", ["own"],
                        "rec_[2] = (unsigned char)(~w >> 8); rec_[3] = (unsigned char)~w; G.own = own(rec_, ports_);"),
     "sonic-r": ([], "static unsigned short v;\n", [], "v = (unsigned short)w & 0xFFF8;"),
+    "xmen-vs-street-fighter": ([], "static struct { unsigned short own; } G;\n", [], "G.own = (unsigned short)w & 0xFFF8;"),
     "fighting-vipers": ([], REC + "#define SGL_PER rec\n#define SLOW 0\nstatic struct { int edsr_local; } G;\n", ["local_pad"],
                         SGL + " S.local = local_pad();"),
     "fire-pro-s": (["fps_logic.h"], REC + "static fps_u8 ports[4] = {0, 1, 0, 0};\n", [], SGL + " S.local = fps_local(ports, rec);"),

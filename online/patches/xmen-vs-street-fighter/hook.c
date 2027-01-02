@@ -58,7 +58,6 @@ void igr_move(unsigned long *to, const unsigned long *from);
 #define LS_GUARD_PREP() igr_move((unsigned long *)IGR_HOME, (const unsigned long *)IGR_COPY)
 #include "lsnet.h"
 
-
 /* Copies Aether's return code if it is whole. */
 void igr_move(unsigned long *to, const unsigned long *from)
 {
