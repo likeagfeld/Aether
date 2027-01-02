@@ -7,9 +7,6 @@ GAMES = {
                  save=0x002FC000, cart="Extended RAM (4MB)"),
 }
 
-XVSF_MENU = ()                      # (run, seat, pad), filled by plays
-
-
 def xvsf_bits(run, seat):
     """A or Start by turns through the titles and the select screens, both seats."""
     k = run % 120
@@ -21,7 +18,8 @@ def xvsf_local(run):
     return [n for n, b in PAD_BITS.items() if v & b]
 
 
-XVSF_LOGIC = ((0x060F0000, 0x06100000),)
-XVSF_NOISE = ()
+# The arcade program's memory, its copy of the Saturn's menus and pads
+XVSF_LOGIC = ((0x060F0000, 0x06100000), (0x060AC2E8, 0x060AC30C), (0x0601E330, 0x0601E36F))
+XVSF_NOISE = ((0x060F0200, 0x060F0204),)        # the real stack at the step's start
 SCRIPTS = {"xvsf": (xvsf_local, xvsf_bits)}
 LOGIC = {"xvsf": (XVSF_LOGIC, XVSF_NOISE)}

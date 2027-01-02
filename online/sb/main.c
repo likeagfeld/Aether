@@ -23,6 +23,7 @@
 #include "sbdte.h"
 #include "smpcpad.h"
 #include "launch.h"
+#include "cart.h"
 #include "cdread.h"
 #include "aether/cover.h"
 #include "bupraw.h"
@@ -683,7 +684,7 @@ static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; r
 
 static uint32_t hello_caps(void)
 {
-    return sb_hello_caps(no_guard(), g_save_addr != 0);
+    return sb_hello_caps(no_guard(), g_save_addr != 0) | (cart_ram4() ? SB_CAP_RAM4 : 0);
 }
 
 static bool hello_here(char name[13])

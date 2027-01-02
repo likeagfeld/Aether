@@ -4,6 +4,12 @@
 
 #include "look.h"
 
+static uint8_t cart_id;
+static uint32_t cart_asr0;
+#define CART_ID cart_id
+#define CART_ASR0 cart_asr0
+#include "cart.h"
+
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
@@ -23,6 +29,11 @@ int main(void)
         CHECK(!(c & SB_CAP_LOADS_DISCS));
         CHECK((c & (SB_CAP_SAVE | SB_CAP_SAVE_PACKED)) == (i & 2 ? SB_CAP_SAVE | SB_CAP_SAVE_PACKED : 0));
     }
+    for (unsigned id = 0; id < 256; id++) {     /* 5C: 4 MB; 5A: 1 MB; FF: nothing that says what it is */
+        cart_id = (uint8_t)id;
+        CHECK(cart_ram4() == (id == 0x5C) && cart_asr0 == 0x21);
+    }
+    CHECK(SB_CAP_RAM4 == 0x04000000u && !(sb_hello_caps(0, 1) & SB_CAP_RAM4));
     CHECK(SB_CAP_ROOM_SEATS == 0x800000u && !(SB_CAPS & 0x800000u));    /* Aether's menu uses SB_CAPS too */
     printf("test_look: %d checks, %d failed\n", checks, fails);
     return fails != 0;

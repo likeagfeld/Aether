@@ -130,6 +130,7 @@ DISPLAY_NAMES = {
     "SBSALA": "Salamander Deluxe Pack Plus (Aether)",
     "SBBATS": "Batsugun (Aether)",
     "SBELEV": "Elevator Action Returns (Aether)",
+    "SBXVSF": "X-Men vs. Street Fighter (Aether)",
 }
 NAME_RE = re.compile(r"^(?=\S)[^()]*[^()\s] \(Aether\)$")
 TAG_RE = re.compile(r"(?<![A-Za-z0-9])\d+\s?P(?![A-Za-z0-9])", re.I)

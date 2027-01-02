@@ -215,6 +215,9 @@ GAMES = {
     "SBELEV": Game(DISPLAY_NAMES["SBELEV"], "Elevator Action^2 - Returns (Japan), Redump",
                    "b3ef66f9cbc8b007560c4a5d11c69aed", ("elevator-action/mkelev.py", "elev", []),
                    SB + ["--mailbox", "06003FFC", "--save", "ELEVATOR_ON:002FC000:FC"], None),
+    "SBXVSF": Game(DISPLAY_NAMES["SBXVSF"], "X-Men vs. Street Fighter (Japan) (3M), Redump",
+                   "0c9a8b0b0e062943b458c7f2bf381119", ("xmen-vs-street-fighter/mkxvsf.py", "xvsf", []),
+                   SB + ["--mailbox", "06003FFC"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -257,7 +260,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE",
           "SBSTREET": "STREET RACER EXTRA", "SBVRACE": "VIRTUA RACING",
           "SBPUZZ": "SUPER PUZZLE FIGHTER II", "SBPARO": "SEXY PARODIUS", "SBSALA": "SALAMANDER DELUXE PACK", "SBBATS": "BATSUGUN",
-          "SBELEV": "ELEVATOR ACTION RETURNS"}
+          "SBELEV": "ELEVATOR ACTION RETURNS", "SBXVSF": "X-MEN VS STREET FIGHTER"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -361,7 +364,7 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
+NEXT_IDS = {"SBXVSF": "451B692C", "SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
 
 # --adapter: the disc for both modems. In the feed: those that are in MATCH_IDS too.
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
