@@ -198,8 +198,22 @@ static void desc_cases(void)
     free(d);
 }
 
+static void failed_cases(void)
+{   /* the line of a return that ends in a console reset */
+    char out[64];
+    uint32_t n = om_igrd_failed(out, sizeof out, 9, -44, -43, "20270102-005043", "20270102-005117");
+    CHECK_STR(out, "F step=9 rc=-44 warm=-43 t=34 at=005117\n"); CHECK_INT(n, strlen(out));
+    om_igrd_failed(out, sizeof out, 7, -41, 0, "20270102-235955", "20270103-000011");     /* over midnight */
+    CHECK_STR(out, "F step=7 rc=-41 warm=0 t=16 at=000011\n");
+    om_igrd_failed(out, sizeof out, 3, -1, 0, "", "");                                    /* no clock set */
+    CHECK_STR(out, "F step=3 rc=-1 warm=0 t=-1 at=-\n");
+    n = om_igrd_failed(out, 20, 9, -44, -43, "", "");
+    CHECK(n < 20 && out[n - 1] == '\n' && !out[n]);
+}
+
 int main(void)
 {
+    failed_cases();
     decide_cases();
     format_cases();
     append_cases();

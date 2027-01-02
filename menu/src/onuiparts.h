@@ -21,6 +21,7 @@ void onui_hold_new_room(om_onui *ui);               /* made at once, or when the
 
 /* onuidialog.c */
 void onui_open_dialog(om_onui *ui, uint8_t kind, const char *title, const char *line);   /* OM_DL_* */
+void onui_start_game(om_onui *ui);
 void onui_notice(om_onui *ui, const char *text);    /* one line and OK */
 void onui_press_dialog(om_onui *ui, uint16_t keys);
 

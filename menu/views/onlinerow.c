@@ -1,5 +1,6 @@
 /* menu/views/onlinerow.c -- the way into Aether Online, and back into it after a room's game. BSD-3-Clause. */
 #include "onlinerow.h"
+#include <string.h>
 #include "anim.h"
 #include "art.h"
 #include "audio.h"
@@ -55,7 +56,7 @@ void online_sfx(uint32_t f)
 
 /* A room's game launches (OM_ON_F_GO): ONLINE.INI's ret=1 (byte 25), its other choices kept, so the boot
  * after the game goes online at once and opens on the room (om_gamelist_run, OM_ON_KEY_BACK). */
-OM_COLD void write_online_return(void)
+OM_COLD void write_online_return(int room)
 {
     char t[OM_INI_MAX];
     uint32_t n;
@@ -64,6 +65,10 @@ OM_COLD void write_online_return(void)
     if (!om_sd_read_all(OM_INI_PATH, t, sizeof t, &n)) om_onini_parse(&i, t, n);
     i.ret = 1;
     om_sd_replace(OM_INI_PATH, t, om_onini_compose(&i, t));
+    strcpy(t, "Back to ");
+    strcat(t, !room ? "Aether Online" : om_online_keep.room_of[0] ? om_online_keep.room_of : "your room");
+    if (room && om_online_keep.room_of[0]) strcat(t, "'s room");
+    om_sd_replace(OM_BACK_PATH, t, (uint32_t)strlen(t));
 }
 
 OM_COLD void open_online(const om_card_bufs *bufs, uint16_t key)

@@ -84,8 +84,11 @@ static void reset(void)
 
 /* the return's boot (om_ret_boot, lseq.c's ops): the warm entry comes back only when it failed */
 static int f_warm(void) { add("W"); return -95; }
-static int f_bios(void) { add("B"); return -7; }
-static const om_ret_boot_ops bops = { f_warm, f_cd_stop, f_bios };
+static int bios_rc = -7;
+static int f_bios(void) { add("B"); return bios_rc; }
+static int n_changed;
+static int f_disc_back(void) { return n_changed-- > 0; }
+static const om_ret_boot_ops bops = { f_warm, f_cd_stop, f_disc_back, f_bios };
 
 int main(void)
 {
@@ -95,6 +98,20 @@ int main(void)
     rc = om_ret_boot(&bops);
     CHECK_STR(trace, "WSB");                       /* the failed read's play stopped before the BIOS boot */
     CHECK_INT(rc, -7);                             /* the last boot's failure is the one shown */
+    reset();
+    n_changed = 1;                                 /* the disc was changed under it: the quick way again */
+    om_ret_boot(&bops);
+    CHECK_STR(trace, "WSWSB");
+    reset();
+    n_changed = 99;
+    om_ret_boot(&bops);
+    CHECK_STR(trace, "WSWSWSB");
+    reset();
+    n_changed = 0;
+    bios_rc = OM_CD_E_BOOTWAIT;                    /* the BIOS busy to its limit: the quick way once more, and no more */
+    CHECK_INT(om_ret_boot(&bops), OM_CD_E_BOOTWAIT);
+    CHECK_STR(trace, "WSBSW");
+    bios_rc = -7;
 
     /* the user's case: API mode "succeeds" (cached), chdir times out -> a console reset, not the menu launch */
     reset();

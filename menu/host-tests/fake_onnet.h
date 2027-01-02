@@ -102,6 +102,7 @@ static int s_pad_due;
 static const char *s_me = "ANNA";                               /* our own ROOM row's name (reset's) */
 static uint8_t s_mayu_where = SB_W_IN_ROOM;                     /* MAYU's ROOM row state */
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
+static int s_default = -1;                                       /* ROOM's default delay mode; -1: an older helper */
 static const char *s_news = "";                                    /* ROOM's news line */
 static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
@@ -137,8 +138,17 @@ static int s_mg_total, s_mg_n, s_mg_bad;                       /* MY_GAMES as it
 static int s_mg_unread, s_mg_lose, s_mg_past;                  /* the bodies that say "not read"; the ones to lose, of those
                                                                 * that start at game s_mg_past or later */
 static int s_mg_tries;                                         /* the bodies that went out, heard or not */
-static uint32_t s_mg_id[64];
-static char s_mg_title[64][25];
+static uint32_t s_mg_id[128];
+static char s_mg_title[128][25];
+/* the room's games (sbhelper.py room_rows), paged as games_here.py's page */
+typedef struct { uint32_t id; uint8_t fl; const char *t; } fake_gm;
+static const fake_gm k_gm[6] = {
+    { 0x12345678u, 0x05, "SEGA RALLY" }, { 0xAAAA0001u, 0x05, "DIE HARD ARCADE 2P" },
+    { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" },
+    { 0xAAAA0004u, 0x03, "DEATH TANK" }, { 0xAAAA0005u, 0x02, "DAYTONA" } };   /* someone else's; not ours */
+static const fake_gm *s_gm = k_gm;
+static int s_gm_n = 6, s_gm_lose;                              /* s_gm_lose: of its pages past the first, lost on the line */
+static uint8_t s_gm_gen = 1, s_gm_moves, s_gm_flags;           /* s_gm_moves: the gen moves on with every page */
 /* the lobby's rows (s_nrows > 0), paged 5 at a time as sbhelper.py pages them. A roster client (SB_CAP_ROSTER in its
  * HELLO and our WELCOME) gets the gen after the trailer and a ping per row; its POLL holding s_rgen gets no rows */
 static int s_nrows, s_roster_client, s_last_rows, s_load_page1;    /* s_load_page1: a POLL past page 0 gets a LOAD */
@@ -297,20 +307,19 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
                 r[k++] = 0;
                 r[k++] = 3; r[k++] = 0; r[k++] = (uint8_t)(s_mayu_ready << 2);   /* count, BE mask: row 2 */
                 if (s_ms >= 0) { r[k++] = (uint8_t)(s_ms >> 8); r[k++] = (uint8_t)s_ms; }   /* start's ms */
+                if (s_ms >= 0 && s_default >= 0) { r[k++] = 0; r[k++] = (uint8_t)s_default; }   /* ping limit, default mode */
             }
         }
         reply(SB_T_ROOM, seq, r, k);
         break;
-    case SB_T_GAMES_Q: {                                   /* in a room: the room's games (sbhelper.py room_rows) */
-        static const struct { uint32_t id; uint8_t fl; const char *t; } gm[6] = {
-            { 0x12345678u, 0x05, "SEGA RALLY" }, { 0xAAAA0001u, 0x05, "DIE HARD ARCADE 2P" },
-            { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" },
-            { 0xAAAA0004u, 0x03, "DEATH TANK" }, { 0xAAAA0005u, 0x02, "DAYTONA" } };   /* someone else's; not ours */
-        int i;
-        r[0] = 1; r[1] = 0; r[2] = 6; r[3] = 0; r[4] = 6; k = 5;   /* gen, flags, total, start, rows */
-        for (i = 0; i < 6; i++) {
-            r[k++] = (uint8_t)(gm[i].id >> 24); r[k++] = (uint8_t)(gm[i].id >> 16); r[k++] = (uint8_t)(gm[i].id >> 8);
-            r[k++] = (uint8_t)gm[i].id; r[k++] = gm[i].fl; k += lenstr(r + k, gm[i].t);
+    case SB_T_GAMES_Q: {
+        int i = b[0];
+        if (i && s_gm_lose) { s_gm_lose--; break; }
+        r[0] = s_gm_gen; r[1] = s_gm_flags; r[2] = (uint8_t)s_gm_n; r[3] = b[0]; k = 5;   /* gen, flags, total, start, rows */
+        s_gm_gen = (uint8_t)(s_gm_gen + s_gm_moves);
+        for (; i < s_gm_n && k + 6 + (int)strlen(s_gm[i].t) <= SB_MAX_BODY; i++, r[4]++) {
+            r[k++] = (uint8_t)(s_gm[i].id >> 24); r[k++] = (uint8_t)(s_gm[i].id >> 16); r[k++] = (uint8_t)(s_gm[i].id >> 8);
+            r[k++] = (uint8_t)s_gm[i].id; r[k++] = s_gm[i].fl; k += lenstr(r + k, s_gm[i].t);
         }
         reply(SB_T_GAMES, seq, r, k);
         break;
@@ -354,7 +363,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         if (!b[3]) s_mg_n = 0;
         s_mg_total = b[2];
         if (b[3] != s_mg_n) s_mg_bad++;                    /* each body starts where the last one ended */
-        for (i = 0; i < b[4] && at + 5 <= n && s_mg_n < 64; i++) {
+        for (i = 0; i < b[4] && at + 5 <= n && s_mg_n < 128; i++) {
             s_mg_id[s_mg_n] = (uint32_t)b[at] << 24 | (uint32_t)b[at + 1] << 16 | (uint32_t)b[at + 2] << 8 | b[at + 3];
             memcpy(s_mg_title[s_mg_n], b + at + 5, b[at + 4]);
             s_mg_title[s_mg_n++][b[at + 4]] = 0;
@@ -389,6 +398,12 @@ int saturn_io_write_raw(const uint8_t *buf, int len)
 /* --- the tests ----------------------------------------------------------------------------------------------- */
 static om_glue g;
 static om_onui u;
+#ifndef OM_TEST_CACHE                          /* test_onfulllist.c has the real oncache.c */
+/* the card's games: Winter Heat, Death Tank, Sega Rally, Die Hard Arcade, Bomberman, and one no list names */
+uint32_t g_cache_id[OM_GLUE_GAMES] = { 0xAAAA0002u, 0xAAAA0004u, 0x12345678u, 0xAAAA0001u, 0xAAAA0003u, 0xAAAA0009u };
+uint16_t g_cache_lib[OM_GLUE_GAMES] = { 100, 101, 102, 103, 104, 105 };
+uint8_t g_cache_has[OM_GLUE_GAMES], g_cache_n = 6, g_cache_ok = 1;
+#endif
 
 static int s_connects;                         /* frames that began with onui's CONNECT request (a player's press) */
 static void frames(int n)

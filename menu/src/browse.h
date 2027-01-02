@@ -81,6 +81,10 @@ uint32_t om_browse_plist_n(om_browse *b, const om_plist *p);
 /* The cursor on game `entry` inside its card folder, walked down from the root as om_browse_enter would
  * (so B climbs the same path back): 1. */
 int om_browse_reveal(om_browse *b, uint16_t entry);
+/* the list above the card tree that is shown, as om_browse_path names it ("/Genre/Racing"); "" in a card folder */
+void om_browse_place(const om_browse *b, char *out, uint32_t cap);
+/* that list again with the cursor on game `entry`, B climbing out of it; without it or the game in it, om_browse_reveal */
+int om_browse_return(om_browse *b, const char *place, uint16_t entry);
 /* the root, then into bucket k's folder (B climbs back to the root). 0 when the card has none, or in the Multi-disc list */
 int om_browse_open_bucket(om_browse *b, uint32_t k);
 int om_browse_in_aether(const om_browse *b, uint16_t entry);

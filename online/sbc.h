@@ -107,7 +107,7 @@ typedef struct {
     uint32_t seed2;                  /* lockstep: the session's game seed, after the name (0: an older helper) */
 } sb_start_t;
 
-#define SB_MAX_GAMES 24
+#define SB_MAX_GAMES 96
 #define SB_GAME_HERE 0x01            /* the disc is in the helper's online folder */
 #define SB_GAME_THEIRS 0x02          /* ... and in the partner's */
 #define SB_GAME_PLAYABLE 0x04        /* both can play it */
@@ -119,8 +119,9 @@ typedef struct {
     char     title[25];
 } sb_game_t;
 
+#define SB_F_GAMES_PART 0x80         /* (Aether) GAMES: some row was not read, so a game with none is not known */
 typedef struct {
-    uint8_t   gen, flags;            /* flags: SB_F_GAMES_BUSY while the helper reads its folder */
+    uint8_t   flags;                 /* SB_F_GAMES_BUSY while the helper reads its folder; SB_F_GAMES_PART */
     int       n;
     sb_game_t game[SB_MAX_GAMES];
 } sb_games_t;
@@ -187,6 +188,7 @@ typedef struct {
     char        news[SB_NEWS_MAX + 1];
     uint8_t     next;                 /* the member who becomes host if the host leaves (peer idx; FF none) */
     uint16_t    ping_max;             /* the host's ping limit in ms, 0: none */
+    uint8_t     dmode_def;            /* the game's default mode (SB_DM_*; SB_DM_NONE: none, or an older helper) */
     uint8_t     dmode;                /* the input delay mode (SB_DM_*; SB_DM_NONE: a helper without the setting) */
     uint32_t    game;
     int         n;
@@ -247,8 +249,9 @@ bool sbc_drop(uint8_t idx);                  /* 0xFF: everyone */
 bool sbc_title(uint32_t game, char out[25]);   /* "" when no peer has told the helper */
 bool sbc_ready(uint8_t idx, uint32_t game);
 bool sbc_unready(void);
-/* The helper's games list, every page. */
-bool sbc_games(sb_games_t* out);
+/* (Aether) The helper's games list, every page: each row to row() as it comes, so nothing holds the list here. False: a
+ * page did not come, and the rows given are no list. flags: sb_games_t's. */
+bool sbc_games(uint8_t* flags, void (*row)(const sb_game_t* game, void* ctx), void* ctx);
 /* -1: refused or no answer; 0: announced to peers (swap the disc yourself); 1: the helper is loading it;
  * 2: it is this disc and the partner's helper starts it with us; 3: a LOAD follows (SB_CAP_LOADS_DISCS). */
 int  sbc_pick(uint32_t game);

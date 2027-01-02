@@ -155,7 +155,7 @@ OM_COLD void start_screen(om_card *c, const om_tree *t, const om_card_bufs *bufs
     apply_sound_settings();
     apply_sort_filter(c);
     if (g_prefs.set.reselect && g_prefs.recent.n)                  /* the last-played game, before the first art read */
-        om_browse_reveal(&g_list, g_prefs.recent.idx[0]);
+        om_browse_return(&g_list, g_prefs.recent.from, g_prefs.recent.idx[0]);
     toast_start();
     om_info_reset();
     om_text_clear();                                               /* NBG0 is left to fatal screens from here */

@@ -9,6 +9,12 @@ enum { OM_OB_NONE, OM_OB_AUTO, OM_OB_BACK };
 /* The warm return's mark (omlayout.h OM_WARM_MARK): the two longs as read. Power-on RAM never passes. */
 static inline int om_warm_mark(uint32_t a, uint32_t b) { return a == 0x4F4D5752u && b == ~0x4F4D5752u; }
 
+/* Where a warm return goes; the launcher's line for it stands on its picture, and the menu goes on with both (omlayout.h
+ * OM_WARM_NOTE: a byte, then the line) */
+enum { OM_BACK_NONE, OM_BACK_LIST, OM_BACK_ROOM };
+#define OM_BACK_LINE   47u
+#define OM_BACK_PATH   "/aether/BACK.TXT"   /* the room's line, written as its game starts; only ret=1 makes it count */
+
 /* The quick boot (no folder check, no 4 s loading screen): only after a room's game. ret=1 may be days old, so it
  * needs a sign from this power-on: the warm return's mark (a BIOS start clears it) or a kept call (nlpower.h) */
 static inline int om_boot_quick(int ob, int warm, int kept) { return ob == OM_OB_BACK && (warm || kept); }

@@ -542,6 +542,7 @@ def online_objects(out: Path, flags: list) -> list[Path]:
     oout = out / "online"
     _fresh(oout)
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os",
+                      "-fno-move-loop-invariants", "-fno-tree-dominator-opts", "-fno-caller-saves",   # smaller than -Os alone
                       "-DSATURN_UART_BUS_HOOKS", "-DSATURN_UART_NO_SETTLE", "-DSB_P2LINK",   # the modem's registers by p2bus.c, as the room program
                       "-DSB_ROOM_IDX=1",   # online/sbc.h: the menu reads no member idx from ROOMS (onlobbyfill.c), one kept
                       "-DSB_MAX_PEERS=12"]   # and keeps the STATE rows the Lobby can list (ondraw.h OM_OD_PEERS)
@@ -1067,7 +1068,7 @@ def check_igr(syms: dict, stub: dict, hook: dict, l1: bool = False, erase: dict 
           f"position-free, {len(stub['lits'])}+{len(hook['lits'])} literals and every branch inside", flush=True)
 
 
-CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x002FFFF8   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END: OM_WARM_MARK after it
+CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x002FFFC0   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END: OM_WARM_NOTE after it
 CHK_MAX = 400                                     # menu/launcher/chkai.h OM_CHK_MAX: Kai's block, staged after the stub
 CHK_GUARD = 76                                    # OM_CHK_GUARD: a JHL boot's cheat guard, staged after the block
 CWX_HW = frozenset({0x06002000, 0x00200000, 0x06000290, 0x060002B0, 0x06000344, 0xFFFFFE92, 0x06002100, 0x0600026C,

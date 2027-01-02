@@ -196,6 +196,25 @@ static void draw_over_list(const om_card *c, int overlay_on, uint16_t opening, i
                   opening, g_frame, g_fps_x100, marquee_on(0) ? 2 : marquee_on(1));
 }
 
+/* the way back to a room: the return's picture stays until the link has the room, or has lost the call. 1: this frame is its */
+static int still_frame(const om_card *c, const om_tree *t)
+{
+    if (!om_istl_stands()) return 0;
+    if (!(om_online_flags() & OM_ON_F_HOLD)) {                     /* one frame without it: Online's textures take its memory */
+        om_istl_still_over();
+        om_v1_begin();
+        g_frame++;
+        return 1;
+    }
+    fade_levels(0);
+    prepare_texts(c, t);                                           /* the list's, for when it is seen */
+    om_v1_begin();
+    om_istl_still_draw(om_online_badge());
+    g_frame++;
+    (void)om_ut_take_frame_us();
+    return 1;
+}
+
 void draw_frame(const om_card *c, const om_tree *t)
 {
     time_mark began = time_now();
@@ -204,6 +223,7 @@ void draw_frame(const om_card *c, const om_tree *t)
     int overlay_on = g_overlay.kind != OM_OV_NONE || slide > 0;
     int overlay_dx = (int)((256 - slide) * (OM_BX(OVERLAY)->x1 - OM_BX(OVERLAY)->x0 + 12) / 256);
     uint32_t raster_us;
+    if (still_frame(c, t)) return;
     if (g_prefs.set.anim == OM_ANIM_OFF)
         overlay_dx = 0;
     cover_new_art();

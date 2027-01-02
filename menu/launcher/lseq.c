@@ -122,6 +122,7 @@ static void screens_on(const om_handoff *h, int cwx)
 static void screens_stop(int cwx)
 {
     pace_hooks(0);
+    om_rt_stop();
     if (!om_lg_on) return;
     if (cwx && om_lui_ok && om_orbp_stash(om_orbp_bg(OM_ORB_COMPACT)) == 0) om_orb_armed = 1;
     om_lg_stop();
@@ -176,10 +177,11 @@ static int prepare(const om_handoff *h, int cwx, om_lerr *e)
     int rc;
     say_step(1, "s_mode(s_api)");
     if (z_held()) {
-        if (!om_txt_ready) om_txt_init();
+        om_text_screen();
         om_bram_selftest(0);
     }
     if ((rc = s_mode(s_api)) != 0) return launch_fail(e, 1, rc, "Satiator API mode failed", "");
+    if (om_rt_on) om_rt_find_home();
     screens_on(h, cwx);
     say_step(2, "s_chdir");
     if ((rc = s_chdir(aligned_path(h->dir))) < 0) return launch_fail(e, 2, rc, "Cannot enter game folder", h->dir);
@@ -248,8 +250,9 @@ static int insert_disc(const om_handoff *h, int cwx, om_lerr *e)
 
 /* --- step 9: the boot, which returns only when it failed ---------------------------------------------------------- */
 /* the return to Aether: the warm entry, else the BIOS boot (relaunch.h om_ret_boot) */
-static struct { const char *region; om_boot_trace *trace; int igr; } s_return;
+static struct { const char *region; om_boot_trace *trace; int igr, changed; } s_return;
 
+int om_warm_rc;
 static void say_reset_button(const char *what, int rc) { (void)rc; say_notice(what, 0, 15); }
 
 /* igr 0: the in-game reset is armed by the IP's security code, which this entry skips; SYS_EXECDMP's guard finds no
@@ -259,18 +262,30 @@ static int return_warm(void)
     int rc;
     (void)om_ret_boot_resdisa(1, om_ret_resd(), om_smpc_cmd_b, say_reset_button);
     om_cwx_warm = 1;
+    om_cd_watch(1);
     rc = om_cwx_boot(s_return.trace, 0, 0);
+    s_return.changed = om_cd_changed();
+    if (!om_warm_rc) om_warm_rc = rc;
+    om_cd_watch(0);
     om_cwx_warm = 0;
     if (OM_IGR_STAGE_COLOURS) say_notice(om_cwx_boot_strerror(rc), "the BIOS boot instead", 15);
-    om_txt_display(0);
     return rc;
 }
-static int return_by_bios(void) { return om_boot_disc(s_return.region, s_return.trace, s_return.igr, 0, 1); }
+static int disc_back(void) { return s_return.changed && wait_for_disc(1) == 0; }
+static int return_by_bios(void)
+{
+    int rc;
+    om_txt_display(0);
+    rc = om_boot_disc(s_return.region, s_return.trace, s_return.igr, 0, 1);
+    set_sr_mask(15);
+    om_vec_install();
+    return rc;
+}
 
 /* *cwx: whose trace and words tell of a failure */
 static int boot(const om_handoff *h, const char *region, int igr, int *cwx)
 {
-    static const om_ret_boot_ops ops = { return_warm, stop_cd_stream, return_by_bios };
+    static const om_ret_boot_ops ops = { return_warm, stop_cd_stream, disc_back, return_by_bios };
     om_boot_trace trace;
     om_chk_plan *cheats = s_cheats.status == OM_CHS_ARMED ? &s_cheats : 0;
     int is_return = (h->flags & OM_LSEQ_RETURN) != 0;

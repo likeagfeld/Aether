@@ -45,16 +45,25 @@ int launch_fail(om_lerr *e, int step, int rc, const char *what, const char *deta
     return rc ? rc : -1;
 }
 
-/* line, cut at its last space that keeps it within the screen's width; the rest into rest, "" when all of it fits */
-static void wrap(char *line, char *rest)
+void om_text_screen(void)
+{
+    if (om_txt_ready && !om_lg_used) return;
+    if (om_lg_on && om_lui_ok) om_lg_stop();
+    om_rt_stop();
+    om_txt_init();
+    om_lg_used = 0;
+}
+
+/* line, cut at its last space that keeps it within width; the rest into rest, "" when all of it fits */
+static void wrap(char *line, char *rest, int width)
 {
     size_t k, cut = 0;
     rest[0] = 0;
-    if (om_lg_width(OM_LGF_SMALL, line) <= OM_LS_W) return;
+    if (om_lg_width(OM_LGF_SMALL, line) <= width) return;
     for (k = 1; line[k]; k++) {
         char c = line[k];
         line[k] = 0;
-        if (c == ' ' && om_lg_width(OM_LGF_SMALL, line) <= OM_LS_W) cut = k;
+        if (c == ' ' && om_lg_width(OM_LGF_SMALL, line) <= width) cut = k;
         line[k] = c;
     }
     if (!cut) return;
@@ -62,18 +71,42 @@ static void wrap(char *line, char *rest)
     line[cut] = 0;
 }
 
+/* a first row filled up with spaces is a sentence of its own, and the second one the next */
+static int are_sentences(char *line, const char *more, int width)
+{
+    size_t n = strlen(line), end = n;
+    while (end && line[end - 1] == ' ') end--;
+    if (end == n || om_lg_width(OM_LGF_SMALL, more) > width) return 0;
+    line[end] = 0;
+    return om_lg_width(OM_LGF_SMALL, line) <= width;
+}
+
+static void notice_lines(const char *line, const char *more)
+{
+    if (om_rt_on) {
+        om_rt_notice(line, more);
+        return;
+    }
+    om_ls_line(2, line, om_lg_c.err);
+    om_ls_line(3, more, om_lg_c.err);
+}
+
 void say_notice(const char *line, const char *more, int row)
 {
     static char all[81], rest[81];
-    int f;
-    if (om_lg_on) {
+    int f, width = om_rt_on ? OM_RT_W : OM_LS_W;
+    if (om_lg_on || om_rt_on) {
         all[0] = 0;
         if (line) strncat(all, line, 80);
-        if (more) strncat(all, more, 80 - strlen(all));
-        wrap(all, rest);
-        om_ls_line(2, all, om_lg_c.err);
-        om_ls_line(3, rest, om_lg_c.err);
+        if (more && are_sentences(all, more, width)) {
+            notice_lines(all, more);
+        } else {
+            if (more) strncat(all, more, 80 - strlen(all));
+            wrap(all, rest, width);
+            notice_lines(all, rest);
+        }
     } else {
+        om_text_screen();
         put_blank_row(row);                             /* a longer notice may stand there */
         put_blank_row(row + 1);
         om_txt_puts(0, row, line, 2);
@@ -83,8 +116,5 @@ void say_notice(const char *line, const char *more, int row)
         om_lgap();                                      /* one V-blank each, bounded (lgap.h) */
         if (om_lg_on) om_lg_pump(1);
     }
-    if (om_lg_on) {
-        om_ls_line(2, "", 0);
-        om_ls_line(3, "", 0);
-    }
+    if (om_lg_on || om_rt_on) notice_lines("", "");
 }

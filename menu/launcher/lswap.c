@@ -7,6 +7,11 @@
 
 static void say_status(const char *line)
 {
+    if (om_rt_on) {
+        om_rt_line("Saving your game. Keep the power on.");
+        if (strstr(line, "FAILED")) om_rt_notice(line, "");
+        return;
+    }
     if (om_lg_on) {
         om_ls_line(1, line, om_lg_c.acc2);
         pace();
@@ -55,14 +60,19 @@ static void show_swap_as_text(const om_pgs_prog *p)
 void show_swap(const om_pgs_prog *p)
 {
     if (!p->steps) return;
-    if (om_lg_on) show_swap_on_page(p);
+    if (om_rt_on) om_rt_bar(p->step, p->steps);
+    else if (om_lg_on) show_swap_on_page(p);
     else show_swap_as_text(p);
 }
 
 static void clear_swap(void)
 {
     int row;
-    if (om_lg_on) {
+    if (om_rt_on) {
+        om_rt_bar(0, 0);
+        om_rt_notice("", "");
+        om_rt_line(om_rt_home);
+    } else if (om_lg_on) {
         om_ls_line(1, "", 0);
         om_ls_line(2, "", 0);
         om_ls_bar(0, 0);
@@ -96,8 +106,10 @@ static void show_notice(const char *notice)
 static void show_result(const om_pgs_result *r)
 {
     show_notice(r->notice);
-    show_notice(r->more[0]);
-    show_notice(r->more[1]);
+    if (!om_rt_on) {                                    /* nothing wrong (pgsrun.h): not worth a wait on the way back */
+        show_notice(r->more[0]);
+        show_notice(r->more[1]);
+    }
     show_times(r);
 }
 

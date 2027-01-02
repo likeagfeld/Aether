@@ -103,6 +103,40 @@ uint32_t om_igrd_short(char *out, uint32_t cap, const om_igrd *d)
     return (uint32_t)(w.o - out);
 }
 
+static int seconds_of(const char *t)
+{   /* of the day; -1: no time */
+    return strlen(t) < 15 ? -1 : ((t[9] - '0') * 10 + t[10] - '0') * 3600 + ((t[11] - '0') * 10 + t[12] - '0') * 60
+                                 + (t[13] - '0') * 10 + t[14] - '0';
+}
+
+static void dec(wr *w, const char *k, int v)
+{
+    char d[12];
+    int n = 11;
+    unsigned u = v < 0 ? 0u - (unsigned)v : (unsigned)v;
+    d[n] = 0;
+    do { d[--n] = (char)('0' + u % 10u); u /= 10u; } while (u);
+    if (v < 0) d[--n] = '-';
+    put(w, k);
+    put(w, d + n);
+}
+
+uint32_t om_igrd_failed(char *out, uint32_t cap, int step, int rc, int warm, const char *from, const char *to)
+{
+    wr w = { out, out + (cap ? cap - 2u : 0u) };
+    int a = seconds_of(from), b = seconds_of(to);
+    if (!cap) return 0;
+    dec(&w, "F step=", step);
+    dec(&w, " rc=", rc);
+    dec(&w, " warm=", warm);
+    dec(&w, " t=", a < 0 || b < 0 ? -1 : b < a ? b + 86400 - a : b - a);
+    put(&w, " at=");
+    put(&w, b < 0 ? "-" : to + 9);
+    *w.o++ = '\n';
+    *w.o = 0;
+    return (uint32_t)(w.o - out);
+}
+
 uint32_t om_igrd_append(uint8_t *buf, uint32_t len, uint32_t cap, const char *line, uint32_t n)
 {
     uint32_t cut = 0;
@@ -184,6 +218,15 @@ static int read_ip(const char *name, uint32_t off, uint32_t ss, uint8_t *ip, uin
     return rc;
 }
 
+static void file_add(uint8_t *fb, uint32_t *sc, const char *line, uint32_t n, void (*gap)(void))
+{
+    uint32_t len = 0;
+    if (om_sdw_read_head(OM_IGRD_PATH, fb, FILE_B, &len) != 0)
+        len = 0;                                            /* absent, or unreadable: start again */
+    len = om_igrd_append(fb, len, OM_IGRD_CAP, line, n);
+    (void)om_sdw_write_file(OM_IGRD_PATH, fb, len, 1, (uint8_t *)sc, gap, 0);
+}
+
 void om_igrd_record(const om_handoff *h, const char *desc, int cheats, void (*gap)(void), char *scr, uint32_t scap)
 {
     static char line[OM_IGRD_LINE];
@@ -214,10 +257,15 @@ void om_igrd_record(const om_handoff *h, const char *desc, int cheats, void (*ga
     d.seal = om_igr_stub_preview(stub, d.loader == 'J', d.now, &d.body, &d.area);
     n = om_igrd_format(line, sizeof line, &d);
     om_igrd_short(scr, scap, &d);
-    if (om_sdw_read_head(OM_IGRD_PATH, fb, FILE_B, &len) != 0)
-        len = 0;                                            /* absent, or unreadable: start again */
-    len = om_igrd_append(fb, len, OM_IGRD_CAP, line, n);
-    (void)om_sdw_write_file(OM_IGRD_PATH, fb, len, 1, (uint8_t *)sc, gap, 0);
+    file_add(fb, sc, line, n, gap);
+    free(m);
+}
+
+void om_igrd_note(const char *line, uint32_t n, void (*gap)(void))
+{
+    uint8_t *m = (uint8_t *)malloc(FILE_B + SCR_B);
+    if (!m) return;
+    file_add(m, (uint32_t *)(m + FILE_B), line, n, gap);
     free(m);
 }
 #endif

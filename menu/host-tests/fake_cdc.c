@@ -12,7 +12,8 @@ static int32_t s_sct, s_get, s_play_left;
 static volatile uint32_t s_fifo;
 static const uint16_t *s_auth;
 static int s_auth_n, s_auth_i, s_auth_starts, s_selector_resets;
-static long s_late, s_late_left;
+static long s_late, s_late_left, s_open_at;
+static int s_dchg;
 static uint16_t s_late_stale, s_late_cr2;
 
 void fk_reset(long ehst_latency, long arrive_every)
@@ -29,7 +30,11 @@ void fk_reset(long ehst_latency, long arrive_every)
     memset((void *)fk_cr, 0, sizeof fk_cr);
     s_auth = 0; s_auth_n = s_auth_i = s_auth_starts = s_selector_resets = 0;
     s_late = s_late_left = 0;
+    s_open_at = -1;
+    s_dchg = 1;                                                  /* as a disc swap leaves it */
 }
+
+void fk_open_at(long tick) { s_open_at = tick; }
 
 void fk_add_sectors(int32_t n) { s_sct += n; }
 int32_t fk_sectors(void) { return s_sct; }
@@ -44,6 +49,9 @@ int fk_selector_resets(void) { return s_selector_resets; }
 static void tick(void)
 {
     s_tick++;
+    if (!(s_hirq & CDC_HIRQ_DCHG)) s_dchg = 0;                   /* a 0 written clears it, a 1 does nothing */
+    if (s_tick == s_open_at) { s_dchg = 1; s_play_left = 0; }
+    s_hirq = (uint16_t)(s_dchg ? s_hirq | CDC_HIRQ_DCHG : s_hirq & ~CDC_HIRQ_DCHG);
     if (fk_cr[0] == 0xE000u) {                                   /* AUTH_DEVICE: done at once */
         s_auth_starts++;
         fk_cr[0] = 0x0100;

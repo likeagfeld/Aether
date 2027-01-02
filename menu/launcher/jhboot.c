@@ -185,7 +185,7 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
        ret = (*bios_loadcd_boot)();
        tr->boot_rc = ret;                         // live: an NMI (Reset) in this loop shows the last answer (lmain.c)
        om_txt_wait_vblank();
-       if (++tr->loops > OM_BOOT_FRAMES) {
+       if (++tr->loops > (is_return ? OM_BOOT_FRAMES_RETURN : OM_BOOT_FRAMES)) {
            om_igr_uninstall();
            return OM_CD_E_BOOTWAIT;
        }
@@ -216,6 +216,7 @@ const char *om_boot_strerror(int rc)
    case OM_CD_E_BOOTWAIT: return "BIOS boot still busy after 30 s";
    case OM_CD_E_CDC: return "CD block command failed";
    case OM_CD_E_AUTHTYPE: return "CD auth: not a Saturn disc (stale)";
+   case OM_CD_E_CHANGED: return "The disc was changed during the boot";
    case OM_CD_E_EHST: return "CD put: EHST never set";
    case OM_CD_E_CMOK: case OM_CD_E_WAIT: return "CD block did not answer";
    default: return "Unknown error";

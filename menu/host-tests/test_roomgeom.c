@@ -532,11 +532,8 @@ int main(void)
             CHECK_INT(n, 10);
         }
     }
-    {   /* a loading seat's dot is a playing one's, an away seat's is another, and the players list says why in words */
+    {   /* a playing seat's dot, an away seat's is another; the players list says why in words (below) */
         static const uint8_t st[] = { OM_ST_NOT_READY, OM_ST_PLAYING, OM_ST_LOADING, OM_ST_OFFLINE, OM_ST_RECONNECTING };
-        static const struct { uint8_t where; const char *line; } w[] = {
-            { OM_ODP_RECONNECTING, "Reconnecting..." }, { OM_ODP_RETURNING, "Returning..." }, { OM_ODP_OFFLINE, "Offline" },
-            { OM_ODP_LOADING, "Loading Bomberman" }, { OM_ODP_PLAYING, "Playing Bomberman" }, { OM_ODP_ROOM, "In CARA's room" } };
         uint16_t dot[5];
         unsigned k, j;
         sty.dim = 0x9084u;
@@ -547,10 +544,45 @@ int main(void)
             u.sel = 3;
             s_ndot = 0;
             om_ondraw(&u, &l, &sty, 256, s_f++);
-            CHECK_INT(s_ndot, k ? 2 : 1);                       /* the host's, then P2's */
-            dot[k] = k ? s_dot[1] : 0;
+            CHECK_INT(s_ndot, k == 1 || k == 3 ? 2 : 1);        /* the host's, then P2's: with words it has no dot */
+            dot[k] = s_ndot > 1 ? s_dot[1] : 0;
         }
-        CHECK_INT(dot[2], dot[1]); CHECK(dot[3] != dot[1]); CHECK_INT(dot[4], dot[3]);
+        CHECK(dot[3] != dot[1]);
+    }
+    {   /* who is not here: in words where the tag and the ping stand, and in a line of the room; gone with the state */
+        static const struct { uint8_t st; const char *word, *line; } k_case[] = {
+            { OM_ST_RETURNING, "Coming back", "Waiting for BARTHOLOMEW2 to come back" },
+            { OM_ST_RECONNECTING, "Reconnecting", "Waiting for BARTHOLOMEW2 to reconnect" },
+            { OM_ST_LOADING, "Loading", 0 }, { OM_ST_NOT_READY, 0, 0 }, { OM_ST_OFFLINE, 0, 0 } };
+        unsigned k;
+        int seats, j, f, words, lines, names;
+        for (seats = 2; seats <= 10; seats += 8)                /* wide rows, then narrow cells */
+            for (k = 0; k < sizeof k_case / sizeof k_case[0]; k++) {
+                room_case(seats, 0, 0);
+                for (j = 0; j < u.room.n; j++) u.room.m[j].st = OM_ST_NOT_READY;
+                strcpy(u.room.m[1].name, "BARTHOLOMEW2");
+                u.room.m[1].st = k_case[k].st;
+                u.sel = 0;
+                words = lines = names = 0;
+                for (f = 0; f < 4; f++) {                       /* two turns of a narrow cell */
+                    s_nstr = 0;
+                    om_ondraw(&u, &l, &sty, 256, 9000u + 45u * (uint32_t)f);
+                    for (j = 0; j < s_nstr; j++) {
+                        words += k_case[k].word && strstr(s_str[j], k_case[k].word) != 0;
+                        lines += !strncmp(s_str[j], "Waiting for ", 12) && (!k_case[k].line || !strcmp(s_str[j], k_case[k].line));
+                        names += strstr(s_str[j], "P2  BARTHOLOMEW2") != 0;
+                    }
+                }
+                CHECK_INT(words, k_case[k].word ? seats == 2 ? 4 : 2 : 0);
+                CHECK_INT(lines, k_case[k].line ? 4 : 0);
+                CHECK_INT(names, k_case[k].word && seats > 2 ? 2 : 4);
+            }
+    }
+    {
+        static const struct { uint8_t where; const char *line; } w[] = {
+            { OM_ODP_RECONNECTING, "Reconnecting..." }, { OM_ODP_RETURNING, "Returning..." }, { OM_ODP_OFFLINE, "Offline" },
+            { OM_ODP_LOADING, "Loading Bomberman" }, { OM_ODP_PLAYING, "Playing Bomberman" }, { OM_ODP_ROOM, "In CARA's room" } };
+        unsigned k, j;
         for (k = 0; k < sizeof w / sizeof w[0]; k++) {
             int seen = 0;
             memset(&u, 0, sizeof u); memset(&l, 0, sizeof l);

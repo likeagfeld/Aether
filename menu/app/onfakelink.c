@@ -252,6 +252,7 @@ uint32_t picked(void) { return OM_ON_F_BACK; }
 void game_list(void) { }
 void link_touched(void) { }
 void link_pad(void) { }
+int link_coming_back(const char **wait) { *wait = ""; return 0; }
 void link_back(void) { }
 void link_exit(void) { }
 #endif

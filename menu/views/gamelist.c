@@ -142,10 +142,12 @@ static void note_presses(om_card *c, const om_card_bufs *bufs, const pad_frame *
 static void keys_online(om_card *c, const om_tree *t, const om_card_bufs *bufs, Uint16 fresh)
 {
     static uint32_t was;
-    Uint16 keys = (Uint16)(om_remap_relabel(&g_prefs.set.pad, fresh, k_button_mask) & ~OM_ON_KEY_ROW);
+    Uint16 alone = om_pad_start_alone(fresh);
+    Uint16 keys = (Uint16)(om_remap_relabel(&g_prefs.set.pad, alone, k_button_mask) & ~OM_ON_KEY_ROW);
     uint32_t online = om_online_press(keys, om_pad_repeated());
     online_sfx(online);
     /* the connect screen opens (Go online, Try again): once, not every frame */
+    if (online & OM_ON_F_HOLD) online &= ~OM_ON_F_ISTL;            /* the return's picture stands: the scene is its */
     if ((online & OM_ON_F_ISTL) && (!(was & OM_ON_F_ISTL) || (online & OM_ON_F_OK))) {
         om_art_invalidate(); /* the interstitial's logo is blended again, in the */
         om_loading_preload_drop();                                 /* work area; BIGLOGO.BIN may come from the disc */

@@ -581,26 +581,19 @@ static void screens(void)
         for (k = 0; k < 8; k++) CHECK(strcmp(om_onui_ra_name((uint8_t)k), "Change game\xE2\x80\xA6"));
         u.sel = 0; memset(&u.act, 0, sizeof u.act);
         om_onui_press(&u, OM_PK_Y);                                  /* Y: the list at once; the helper asked (others in) */
-        CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 0);
+        CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.rm_game, 0);
         CHECK_INT(om_room_in_room(&u.room), 1); CHECK_INT(u.room.n, 2);   /* us, and KAZ invited: */
         act_is(&u, OM_LA_GAMES, 0, 0);                               /* not alone (the invited count) */
         u.sel = 1; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* an A before the list is made: nothing */
         CHECK_INT(u.sc, OM_SC_ROOM);
-        memset(&ge, 0, sizeof ge); ge.kind = OM_LE_GAMES; ge.step = 3;
-        om_onui_event(&u, &ge); CHECK_INT(u.n_games, 0);           /* not on Change game: kept for nothing */
-        u.sc = OM_SC_CHANGE_GAME; ge.step = 0; u.n_games = 5;
-        om_onui_event(&u, &ge); CHECK_INT(u.n_games, 5);           /* none read: the card's list stays */
-        ge.step = 3; om_onui_event(&u, &ge);
-        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3);
-        u.sel = 2; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_SETGAME, 0, 2);   /* the last of three */
+        u.sc = OM_SC_CHANGE_GAME; u.rm_game = 0xAAAA0003u;           /* onpicker.c pick_take names it */
+        om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_SETGAME, 0, 0xAAAA0003u);
         CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, 0);           /* back on our place */
         u.sc = OM_SC_CHANGE_GAME;
-        u.sel = 0; memset(&u.act, 0, sizeof u.act);
+        u.rm_game = 0; memset(&u.act, 0, sizeof u.act);
         om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);   /* the room's own */
         u.sc = OM_SC_CHANGE_GAME;
-        u.sel = 3; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* past the list: nothing */
-        u.sc = OM_SC_CHANGE_GAME;
-        u.sel = 1; om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);
+        u.rm_game = 5; om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);
         /* the card's games unread and the card not answering (onpicker.c pick_list): the list never comes. Said, and
          * back on the room (it stayed on Change game with no list; A or B went back, no word why) */
         om_onui_no_card(&u);
@@ -611,8 +604,6 @@ static void screens(void)
         CHECK_STR(u.dl_title, "The SD card isn't answering"); CHECK_STR(u.dl_line, "");
         om_onui_press(&u, OM_PK_A);                                  /* OK */
         CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); act_is(&u, OM_LA_NONE, 0, 0);
-        ge.step = 2; om_onui_event(&u, &ge);                         /* on the room: never opens the list */
-        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
         u.sc = OM_SC_CHANGE_GAME; u.sess.in_room = 1;                /* removed while choosing: the Lobby */
         memset(&ge, 0, sizeof ge); ge.kind = OM_LE_LEFT; om_onui_event(&u, &ge);
         CHECK_INT(u.sc, OM_SC_LOBBY); om_onui_press(&u, OM_PK_A);
@@ -899,7 +890,7 @@ static void remove_prompt(void)
     u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.is_host = 1;
     om_room_init(&u.room, "FARKUS", &g2, 0);
     om_room_join(&u.room, "BEN", 0);
-    u.sc = OM_SC_CHANGE_GAME; u.act_seat = 1; u.n_games = 2;
+    u.sc = OM_SC_CHANGE_GAME; u.act_seat = 1;
     om_onui_remove_q(&u, "BEN", 0xAAAA0002u);
     CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_INT(u.dl_sel, 1);         /* asked, on Cancel: a stray A removes nobody */
     CHECK_STR(u.rm, "BEN"); CHECK_INT(u.rm_game, 0xAAAA0002u);
@@ -938,8 +929,33 @@ static void remove_prompt(void)
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);
 }
 
+/* the host's Start while a player is on the way back: who is missing, the cursor on Wait; it goes when they are here */
+static void start_too_early(void)
+{
+    om_onui u;
+    om_onui_init(&u, "WARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM; u.is_host = 1;
+    om_room_init(&u.room, "WARY", &k_card[0].g, 0);
+    om_room_join(&u.room, "ORIN", 0);
+    u.room.m[1].st = OM_ST_RETURNING;
+    om_onui_press(&u, OM_PK_ST);
+    CHECK_INT(u.dl, OM_DL_NOT_BACK); CHECK_INT(u.dl_sel, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A);                                    /* Wait */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_ST); om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_ST);
+    ev(&u, OM_LE_ROOM, 0); CHECK_INT(u.dl, OM_DL_NOT_BACK);
+    u.room.m[1].st = OM_ST_NOT_READY;
+    ev(&u, OM_LE_ROOM, 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    u.room.m[1].st = OM_ST_RECONNECTING;
+    om_onui_press(&u, OM_PK_ST); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* Start anyway */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_START);
+}
+
 int main(void)
 {
+    start_too_early();
     remove_prompt();
     refusal_words();
     invite_toast();

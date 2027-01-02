@@ -42,11 +42,14 @@ int om_return(const om_return_ops *o);        /* returns only if SYSRES failed t
 /* The mode of the Reset button that om_return read before anything changed it: 0 on, 1 off, < 0 not read. */
 int om_ret_resd(void);
 /* The return's boot of the menu disc: the warm entry, which comes back only on failure (its rc), then the CD play it may
- * have left running stopped, then the BIOS boot. */
+ * have left running stopped. Once more when the drive had been opened under it, as the game's disc may leave only after
+ * the menu's was asked for; then the BIOS boot, and if that stays busy to its limit the warm entry one last time. */
+#define OM_RET_WARM_TRIES 3
 typedef struct {
     int (*warm)(void);
     void (*cd_stop)(void);
-    int (*bios)(void);
+    int (*disc_back)(void);                   /* 1: the disc was changed during warm, and one is in again */
+    int (*bios)(void);                        /* comes back only on failure: the launcher's own state again */
 } om_ret_boot_ops;
 int om_ret_boot(const om_ret_boot_ops *o);    /* the BIOS boot's rc */
 /* Just before the return's BIOS hand-off: RESDISA only if resd says Reset was off (1); on or unread: left on. 0, or

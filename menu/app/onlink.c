@@ -94,6 +94,9 @@ static int load_one(const om_idx_line *l, void *ctx)
     if (l->id != g_on_link.load.game || (entry = lib_dir(l->dir)) == NO_ENTRY) return 0;
     om_online_keep.idx = entry;
     om_online_keep.cwx = l->cwx;
+    om_online_keep.room_of[0] = 0;
+    if (g_on_ui.sess.in_room && !g_on_ui.is_host)
+        strncpy(om_online_keep.room_of, om_room_host(&g_on_ui.room), sizeof om_online_keep.room_of - 1u);
     g_launch_due = 1;
     return 1;
 }
@@ -159,6 +162,7 @@ void link_tick(void)
     if (g_games_due && !--g_games_due && g_on_ui.act.kind == OM_LA_NONE) g_on_ui.act.kind = OM_LA_GAMES;
     connect_begins();
     om_glue_step(&g_on_link, &g_on_ui, g_frames);
+    g_on_ui.lost = (uint8_t)(g_on_link.back && !g_on_link.kept && g_on_link.stage >= OM_GS_DIAL);
     idx_close();                                        /* HELLO's step may have left it open for MY_GAMES, */
     g_players_ask = 0;                                  /* and the player's ask with it (my_game_at) */
     g_n_online = om_glue_players(&g_on_link);
@@ -210,17 +214,20 @@ static int launch_found(const om_idx_line *l)
     return 1;
 }
 
-uint8_t link_kind(uint8_t kind, uint16_t at)
+uint32_t disc_id(uint16_t at)
 {
     uint8_t k;
     s_launch_id = 0;
     for (k = 0; g_cache_ok && k < g_cache_n && !s_launch_id; k++)
         if (g_cache_lib[k] == at) s_launch_id = g_cache_id[k];
     if (!s_launch_id && at < g_card.lib.count && om_glue_quiet(&g_on_link)) disc_of_entry(at, launch_found);
-    return om_glue_launch_kind(&g_on_link, kind, s_launch_id);
+    return s_launch_id;
 }
 
+uint8_t link_kind(uint8_t kind, uint16_t at) { return om_glue_launch_kind(&g_on_link, kind, disc_id(at)); }
+
 uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunch(&g_on_link, game); }
+int link_coming_back(const char **wait) { return om_glue_coming_back(&g_on_link, g_frames, wait); }
 void link_back(void) { om_glue_back(&g_on_link, &g_on_ui, g_frames); }
 
 void link_exit(void)

@@ -158,6 +158,11 @@ CFLAGS_test_sshoff := -DSSHOFF_HOST_TEST
 EXTRA_test_lgread := fake_satiator.c
 # hardware 2026-11-27 (Aether 0.1: the eye stalled through the save swap): the launch's chances to pump it, over the real swap
 EXTRA_test_lgpace := $(SDW) $(SWAP) ../launcher/lgread.c fake_bram.c fake_satiator.c
+# a return's screen over the real swap. s_blg: the console's compiler puts a "_" before a C name; -pie: the test maps the
+# console's addresses, where a fixed program's heap may lie
+EXTRA_test_lreturn := $(EXTRA_test_pgsrun) $(addprefix ../launcher/,lswap.c lstep.c lreturn.c lorb.c lorbpage.c lpace.c vdp2txt.c)
+CFLAGS_test_lreturn := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wa,-I../.. -Ds_blg=_s_blg -Ds_blg_end=_s_blg_end \
+                         -fPIE -pie
 # the console setup file (setup.h): written only when the setup differs, through the real sd.c
 EXTRA_test_setup := $(SDW) ../app/sd.c ../app/setupw.c fake_satiator.c
 # CWX hardware debug (2026-11-23): cdblk.c's takes against a model of LIBCD's command gate and the CD block (fake_cdc.c)
@@ -175,6 +180,9 @@ EXTRA_$(1) := $$(GLUE) $$(addprefix ../app/,ongames.c onlobbyfill.c onpicker.c) 
 CFLAGS_$(1) := $$(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u
 endef
 $(foreach t,$(ONNET_TESTS),$(eval $(call onnet_test,$(t))))
+# Change game with a full card: the card's games by id (the real oncache.c) told to the helper and listed
+$(eval $(call onnet_test,test_onfulllist))
+EXTRA_test_onfulllist += ../app/oncache.c
 # the adapter's own update between the modem and the call: the real onupdate.c and online/sb/p2upd.h under the real link and screens
 $(eval $(call onnet_test,test_onupdate))
 CFLAGS_test_onupdate += -DSB_P2LINK -DOM_TEST_UPDATE
@@ -186,6 +194,9 @@ CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../l
 # a call nobody answers on, hung up at its own speed: onmodem.c's modem_drop over the same bus
 EXTRA_test_linkdrop := ../app/onmodem.c ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c fake_console.c
 CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem) $(ONPARTS) -DTVSTAT=0u
+# the reset's Start on the Online screens: the real pad reading over a scripted pad
+EXTRA_test_padstart := ../ui/pad.c
+CFLAGS_test_padstart := -Istub_sgl -I../ui
 # the WiFi adapter on controller port 2 beside SGL's pad reading
 CFLAGS_test_onport2 := -Istub $(ONPARTS) -DSB_P2LINK
 # every register access of a call, in its order

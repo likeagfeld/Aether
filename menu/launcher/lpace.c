@@ -64,5 +64,5 @@ void gap_beat(void)
     pace();                                             /* before the rest: the next chunk follows the V-blank */
     rest();
     (void)om_lclock_us();                               /* the swap's clock sees every wrap of the counter */
-    if (!om_lg_on) om_txt_puts(0, 22, spin[at++ & 3u], 0);
+    if (!om_lg_on && !om_rt_on) om_txt_puts(0, 22, spin[at++ & 3u], 0);
 }

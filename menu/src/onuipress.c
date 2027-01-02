@@ -146,8 +146,8 @@ static void press_settings(om_onui *ui, uint16_t keys)
 }
 
 static void press_change_game(om_onui *ui, uint16_t keys)
-{   /* A: the link's row sel (onpicker.c); 0 is the room's own game */
-    if ((keys & OM_PK_A) && ui->sel && ui->sel < ui->n_games) onui_ask_link(ui, OM_LA_SETGAME, 0, ui->sel);
+{
+    if ((keys & OM_PK_A) && ui->rm_game) onui_ask_link(ui, OM_LA_SETGAME, 0, ui->rm_game);
     if (keys & (OM_PK_A | OM_PK_B)) onui_go_to(ui, OM_SC_ROOM, ui->act_seat);
 }
 

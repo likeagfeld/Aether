@@ -1,5 +1,5 @@
 /* menu/host-tests/stub_sgl/sgl.h -- the names of SGL that the menu uses, for `compiles` (host): its files are only
- * compiled against it, so the values mean nothing. A new SGL call gets its line here. BSD-3-Clause. */
+ * compiled against it, so the values mean nothing but the pad's. A new SGL call gets its line here. BSD-3-Clause. */
 #ifndef OM_STUB_SGL_ALL_H
 #define OM_STUB_SGL_ALL_H
 #include <stdint.h>
@@ -30,11 +30,15 @@ enum {
     OK, SMPC_RESENA, SMPC_RESDIS, SMPC_NO_WAIT, SMPC_MASK_RESD, SMPC_MASK_STE, SMPC_MASK_MONTH, TV_320x224, CRM16_1024,
     SMPC_AREA_JP, SMPC_AREA_AJ_NTSC, SMPC_AREA_NA, SMPC_AREA_SA_NTSC, SMPC_AREA_KO, SMPC_AREA_AJ_PAL, SMPC_AREA_EU_PAL,
     SMPC_AREA_SA_PAL,
-    PER_DGT_KR, PER_DGT_KL, PER_DGT_KD, PER_DGT_KU, PER_DGT_ST, PER_DGT_TA, PER_DGT_TB, PER_DGT_TC, PER_DGT_TX,
-    PER_DGT_TY, PER_DGT_TZ, PER_DGT_TL, PER_DGT_TR,
     NBG0ON, NBG1ON, NBG2ON, NBG3ON, RBG0ON, BACKON, SPRON, NBG0OFF, NBG1OFF, NBG2OFF, NBG3OFF, RBG0OFF,
-    COL_TYPE_16, COL_TYPE_256, CHAR_SIZE_1x1, PL_SIZE_1x1, PNB_1WORD, CN_12BIT, BM_512x256,
+    COL_TYPE_16, COL_TYPE_256, COL_TYPE_32768, CHAR_SIZE_1x1, PL_SIZE_1x1, PNB_1WORD, CN_12BIT, BM_512x256,
     CC_RATE, CC_TOP, CC_PR_CN, ECdis, SPdis, CL16Look, CL256Bnk, CL32KRGB, CL_Gouraud
+};
+
+enum {                                                  /* SL_DEF.H's own values: test_padstart runs ui/pad.c */
+    PER_DGT_TL = 1 << 3, PER_DGT_TZ = 1 << 4, PER_DGT_TY = 1 << 5, PER_DGT_TX = 1 << 6, PER_DGT_TR = 1 << 7,
+    PER_DGT_TB = 1 << 8, PER_DGT_TC = 1 << 9, PER_DGT_TA = 1 << 10, PER_DGT_ST = 1 << 11,
+    PER_DGT_KU = 1 << 12, PER_DGT_KD = 1 << 13, PER_DGT_KL = 1 << 14, PER_DGT_KR = 1 << 15
 };
 
 void slInitSystem(Uint16 tv, TEXTURE *tex, Sint8 framerate);
@@ -55,6 +59,9 @@ void slScrDisp(Uint32 planes);
 void slScrCycleSet(Uint32 a0, Uint32 a1, Uint32 b0, Uint32 b1);
 void slColRAMMode(Uint16 mode);
 void slBack1ColSet(void *address, Uint16 colour);
+void slBackColTable(void *table);
+void slBitMapNbg0(Uint16 colours, Uint16 size, void *address);
+void slCharNbg0(Uint16 colours, Uint16 size);
 void slBitMapNbg1(Uint16 colours, Uint16 size, void *address);
 void slBMPaletteNbg1(Uint16 palette);
 void slCharNbg2(Uint16 colours, Uint16 size);

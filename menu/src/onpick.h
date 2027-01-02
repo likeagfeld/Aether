@@ -5,10 +5,14 @@
 #include <stdint.h>
 #include "browse.h"
 
-/* the room's games everyone has as library entries (0xFFFF: not on the card), room[0] the room's own; kept, not copied */
-void om_onpick_set(const uint16_t *room, uint8_t n);
+/* who in the room has a game of ours. UNREAD: its row did not come, or not yet */
+enum { OM_HAS_UNREAD, OM_HAS_ALL, OM_HAS_WE, OM_HAS_SOME };    /* WE: nobody else; SOME: others too, not all */
+
+/* lib[k]: a game's library entry (0xFFFF: not on the card), has[k]: OM_HAS_*; kept, not copied. own: the room's game's
+ * entry. whole: every row came, so an UNREAD game is not in the room's list; else it may be everyone's and is listed there */
+void om_onpick_set(const uint16_t *lib, const uint8_t *has, uint8_t n, uint16_t own, uint8_t whole);
 uint16_t om_onpick_fill(om_browse *b);
-/* a row's game (the browser's entry) as its place in room[] (-1: not one of them), by the browser last filled */
-int om_onpick_find(uint16_t entry);
-int om_onpick_match(const uint16_t *list, uint8_t n, uint16_t entry);   /* the same in another list of entries */
+/* a row's game (the browser's entry) as its place in lib[] (-1: none), by the browser last filled */
+int om_onpick_place(uint16_t entry);
+int om_onpick_lacked(uint16_t entry);       /* 1: under "Not everyone has these" */
 #endif

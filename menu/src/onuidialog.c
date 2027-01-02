@@ -4,7 +4,8 @@
 
 static uint8_t opens_on_second(uint8_t kind)
 {   /* on the button that changes nothing */
-    return kind == OM_DL_LEAVE_ROOM || kind == OM_DL_HOST_LEAVE || kind == OM_DL_DISCONNECT || kind == OM_DL_REMOVE;
+    return kind == OM_DL_LEAVE_ROOM || kind == OM_DL_HOST_LEAVE || kind == OM_DL_DISCONNECT || kind == OM_DL_REMOVE ||
+           kind == OM_DL_NOT_BACK;
 }
 
 static int has_two_buttons(uint8_t kind)
@@ -72,6 +73,7 @@ static void first_button(om_onui *ui, uint8_t kind)
         onui_go_to(ui, OM_SC_ROOM, 0);
         break;
     case OM_DL_LEAVE_ROOM: leave_our_room(ui); break;
+    case OM_DL_NOT_BACK: onui_start_game(ui); break;
     case OM_DL_REMOVE: onui_ask_link(ui, OM_LA_SETGAME, 1, ui->rm_game); break;   /* the link: rm out, then the game */
     case OM_DL_UPDATE: ui->upd_key = 1; break;
     case OM_DL_HOST_LEAVE:                              /* the helper's CREATE leaves the old room */

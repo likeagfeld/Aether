@@ -18,8 +18,10 @@
 #include "vdp2txt.h"
 #include "lgfx.h"
 #include "lscreen.h"
+#include "lseqparts.h"
 #include "lorb.h"
 #include "igr.h"
+#include "igrdiag.h"
 #include "chkai.h"
 
 void om_hop_to_official(void);
@@ -143,11 +145,7 @@ static void show_error_orb(const om_lerr *e)
 
 static void text_screen(void)
 {
-    if (!om_txt_ready || om_lg_used) {
-        if (om_lg_on && om_lui_ok) om_lg_stop();
-        om_txt_init();
-        om_lg_used = 0;
-    }
+    om_text_screen();
     s_orb = 0;
 }
 
@@ -162,6 +160,11 @@ static void say(const char *s, int pal)
         om_ls_status(s, pal == 2 ? om_lg_c.err : om_lg_c.txt);
         return;
     }
+    if (om_rt_on) {
+        om_rt_notice(s, "");
+        return;
+    }
+    text_screen();
     om_txt_puts(0, 26, "                                        ", 0);
     om_txt_puts(0, 26, s, pal);
 }
@@ -217,17 +220,28 @@ static int rl_chdir(void) { return s_chdir(s_root); }
 #endif
 static om_handoff s_menu;                                     /* the menu disc's block: exit A's way back */
 static uint32_t s_rl_flags;                                   /* OM_LSEQ_RETURN / _TRIP after an in-game reset */
+static char s_ret_from[16];                                   /* the console's clock as the return began */
+static void note_failure(int rc)
+{   /* before the console reset: what ran out (igrdiag.h). A card that did not answer is not asked again: 28 s */
+    static char line[64], now[16];
+    if (rc == SAT_ETIMEDOUT || s_diag.tmo) return;
+    om_smpc_rtc(now);
+    om_igrd_note(line, om_igrd_failed(line, sizeof line, s_rl_err->step, rc, om_warm_rc, s_ret_from, now), om_lgap);
+}
 static int rl_run(const char *image)
 {
     static char dir[16];
     om_launch_opts o;
+    int rc;
     memset(&o, 0, sizeof o);
     /* OM_RET_WARM: the return enters the menu disc past its licence screen (lseq.c, which falls back to the BIOS boot) */
     o.loader = (OM_RET_WARM && (s_rl_flags & OM_LSEQ_RETURN)) ? OM_LDR_CWX : OM_LDR_JHL;
     o.igr = 1;
     image = om_rl_split(image, dir, sizeof dir);
     om_handoff_fill2(&s_menu, dir, image, s_area, s_rl_flags, &o);
-    return om_run_launch(&s_menu, s_rl_err);                    /* returns only on failure */
+    rc = om_run_launch(&s_menu, s_rl_err);                      /* returns only on failure */
+    if (s_rl_flags & OM_LSEQ_RETURN) note_failure(rc);
+    return rc;
 }
 static void rl_say(const char *what, int rc)
 {
@@ -319,13 +333,15 @@ static int ret_clock(void)
 }
 static void ret_screen(void)
 {
-    om_lui_ok = 0;                                            /* VDP1/VDP2 are the game's: the text screen only */
-    om_txt_init();
-    om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
-    if (OM_IGR_STAGE_COLOURS)
+    om_lui_ok = 0;                                            /* no loading screen to go on with */
+    if (OM_IGR_STAGE_COLOURS) {
+        om_txt_init();
         om_txt_puts(0, 0, OM_RET_WARM ? "RETURN, DIAGNOSTIC KIT: WARM ENTRY" : "RETURN, DIAGNOSTIC KIT: BIOS BOOT", 1);
-    else
-        om_txt_puts(10, 11, "Returning to Aether", 0);
+    } else {
+        om_rt_start();                                        /* its line comes with the card (prepare, lseq.c) */
+    }
+    om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
+    om_smpc_rtc(s_ret_from);
 }
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {

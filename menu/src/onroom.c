@@ -60,6 +60,18 @@ int om_room_find(const om_room *r, const char *name)
     return -1;
 }
 
+int om_room_coming(const om_room *r, int *first)
+{
+    int i, n = 0;
+    *first = -1;
+    for (i = 0; i < r->n; i++) {
+        const om_member *m = &r->m[i];
+        if (m->role == OM_RM_INVITED || (m->st != OM_ST_RETURNING && m->st != OM_ST_RECONNECTING)) continue;
+        if (!n++) *first = i;
+    }
+    return n;
+}
+
 uint8_t om_member_seat(const om_member *m)
 {
     uint8_t s;
