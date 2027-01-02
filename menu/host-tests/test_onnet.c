@@ -222,6 +222,12 @@ static void coming_back(void)
     k = frames_coming_back(&wait);
     CHECK(k <= 3);
     CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(g.kept, 0); CHECK_INT(g.back, 1);
+    reset("WARY");                                                 /* kept, no answer on it: a new call, and the picture never again */
+    s_held = 1; s_silent = 1;
+    frames_coming_back(&wait);
+    s_silent = 0;
+    for (k = 0; k < 200; k++) { CHECK_INT(om_glue_coming_back(&g, g_frames, &wait), 0); frames(1); }
+    CHECK_INT(s_dials, 1); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     reset("WARY");                                                 /* kept, and the helper does not answer */
     s_held = 1; s_silent = 1;
     om_glue_back(&g, &u, g_frames);
