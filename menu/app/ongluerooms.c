@@ -55,6 +55,7 @@ static void row_of_peer(const om_glue *g, const sb_peer_t *peer, om_glue_row *ro
     row->game = peer->game;
     row->ping = peer->ping;
     row->conn = peer->conn;
+    row->no_shared = (peer->they_ready & SB_R_NO_SHARED) != 0;
     row->where = place_of(peer->where);
     if (row->where != OM_HLP_ROOM) return;
     row->host = room_host(g, peer->game);               /* in a room its game is the room's handle */

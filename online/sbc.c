@@ -442,27 +442,34 @@ bool sbc_title(uint32_t game, char out[25])
     return true;
 }
 
+int sbc_games_page(uint8_t peer, int start, uint8_t head[3], void (*row)(const sb_game_t* game, void* ctx), void* ctx)
+{
+    uint8_t r[SB_MAX_BODY], b[2] = { (uint8_t)start, peer };
+    int got = request(SB_T_GAMES_Q, b, peer ? 2 : 1, SB_T_GAMES, r, sizeof(r), 2), off = 5;
+    if (got < 5 || r[3] != start) return -1;
+    memcpy(head, r, 3);
+    for (int i = 0; i < r[4]; i++) {
+        if (off + 6 > got || r[off + 5] > 24 || off + 6 + r[off + 5] > got) return -1;
+        sb_game_t g = { get32(r + off), r[off + 4], "" };
+        memcpy(g.title, r + off + 6, r[off + 5]);
+        row(&g, ctx);
+        off += 6 + r[off + 5];
+    }
+    return r[4];
+}
+
 bool sbc_games(uint8_t* flags, void (*row)(const sb_game_t* game, void* ctx), void* ctx)
 {
-    uint8_t r[SB_MAX_BODY], gen = 0, part = 0;
+    uint8_t head[3], gen = 0, part = 0;
     for (int start = 0; start < 255;) {
-        uint8_t b = (uint8_t)start;
-        int got = request(SB_T_GAMES_Q, &b, 1, SB_T_GAMES, r, sizeof(r), 2);
-        if (got < 5 || r[3] != start) return false;
-        if (start && r[0] != gen) part = SB_F_GAMES_PART;      /* the list changed between two pages */
-        gen = r[0];
-        int off = 5;
-        for (int i = 0; i < r[4]; i++) {
-            if (off + 6 > got || r[off + 5] > 24 || off + 6 + r[off + 5] > got) return false;
-            sb_game_t g = { get32(r + off), r[off + 4], "" };
-            memcpy(g.title, r + off + 6, r[off + 5]);
-            row(&g, ctx);
-            off += 6 + r[off + 5];
-        }
-        start += r[4];
-        if (r[2] == 0xFF || (!r[4] && start < r[2])) part = SB_F_GAMES_PART;      /* 255: or more */
-        *flags = (uint8_t)(r[1] | part);
-        if (!r[4] || start >= r[2]) return true;
+        int n = sbc_games_page(0, start, head, row, ctx);
+        if (n < 0) return false;
+        if (start && head[0] != gen) part = SB_F_GAMES_PART;   /* the list changed between two pages */
+        gen = head[0];
+        start += n;
+        if (head[2] == 0xFF || (!n && start < head[2])) part = SB_F_GAMES_PART;   /* 255: or more */
+        *flags = (uint8_t)(head[1] | part);
+        if (!n || start >= head[2]) return true;
     }
     return true;
 }

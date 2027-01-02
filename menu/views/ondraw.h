@@ -2,6 +2,7 @@
 #ifndef OM_ONDRAW_H
 #define OM_ONDRAW_H
 #include <stdint.h>
+#include "oncardgames.h"
 #include "onui.h"
 #include "uiview.h"
 
@@ -12,7 +13,8 @@ typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t pin
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING, OM_ODP_LOADING, OM_ODP_RETURNING, OM_ODP_RECONNECTING, OM_ODP_OFFLINE };
 /* where: in the lobby, in a room ("In <host>'s room", else "In <what>"), loading or playing <what>, returning,
  * reconnecting, offline */
-typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; const char *host; uint8_t conn; } om_odpeer;   /* idx: sbc's; name: the link's */
+typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; const char *host; uint8_t conn, no_shared; } om_odpeer;
+/* idx: sbc's; name: the link's; no_shared: no game both of you have */
 #define OM_OD_ROOMS 8
 #define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
 typedef struct {
@@ -25,6 +27,7 @@ typedef struct {
     uint8_t waits;                          /* ... its polls are read waiting (sbc_waits) */
     uint8_t room_ok;                        /* Change game's list is in the library (OM_ON_F_ROOM): no room under it */
     uint8_t checking;                       /* and the helper's answer on who has what is still to come */
+    const om_cardgames *card_games;         /* of the player whose card shows (NULL: none told) */
     const char *pick;                       /* OM_DL_REMOVE: the title of the game asked about (NULL, "": not read) */
 } om_odlobby;
 

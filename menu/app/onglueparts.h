@@ -26,6 +26,10 @@ uint32_t listed_room_game(const om_glue *g, uint8_t handle);       /* 0: not lis
 void disc_tell(om_glue *g);                             /* our room's game changed: told once, no reply being due */
 int disc_wait(const om_glue *g, const om_lact *act);    /* 1: act asks the card, and a reply is due: later */
 
+/* onplayergames.c */
+#define OM_CARD_GAMES_MAX 250u                          /* with the card's other rows a cursor is a byte */
+int player_games_step(om_glue *g, const om_onui *ui);   /* 1: its request is out (g->due), no other may follow it */
+
 /* onglueact.c */
 void act_send(om_glue *g, om_onui *ui, uint32_t frame); /* ui->act */
 void leave_again(om_glue *g, uint32_t frame);           /* our LEAVE that went unanswered (OM_GLUE_LEFT_DUE) */

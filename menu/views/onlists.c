@@ -1,4 +1,4 @@
-/* menu/views/onlists.c -- Aether Online's lists: players, a player's card, settings, terms. BSD-3-Clause. */
+/* menu/views/onlists.c -- Aether Online's lists: players, settings, terms. BSD-3-Clause. */
 #include "onviews.h"
 #include <string.h>
 #include "onsignal.h"
@@ -22,7 +22,7 @@ static const char *setting_value(const om_onui *ui, int row)
     }
 }
 
-static const char *peer_line(const om_odpeer *p, char text[LINE_CAP])
+const char *on_peer_line(const om_odpeer *p, char text[LINE_CAP])
 {
     switch (p->where) {
     case OM_ODP_LOBBY: return "In the lobby";
@@ -43,11 +43,15 @@ static const char *peer_line(const om_odpeer *p, char text[LINE_CAP])
 static int player_row(const om_odpeer *player, on_row *row, char text[LINE_CAP])
 {
     row->name = player->name;
-    row->detail = peer_line(player, text);
+    row->detail = player->no_shared ? ON_NO_SHARED : on_peer_line(player, text);
+    row->grey = player->no_shared;
     row->kind = ROW_AVATAR;
     row->tag_colour = ON_RGB(0xFFD9A0);
     switch (player->where) {
-    case OM_ODP_LOBBY: row->tag = "FREE"; row->tag_colour = ON_RGB(0xC8F5DB); break;
+    case OM_ODP_LOBBY:
+        if (!player->no_shared) row->tag = "FREE";
+        row->tag_colour = ON_RGB(0xC8F5DB);
+        break;
     case OM_ODP_PLAYING: row->tag = "PLAYING"; break;
     case OM_ODP_LOADING: row->tag = "LOADING"; break;
     case OM_ODP_OFFLINE: row->tag = "OFFLINE"; row->tag_colour = g_colour[C_DIM]; break;
@@ -56,26 +60,11 @@ static int player_row(const om_odpeer *player, on_row *row, char text[LINE_CAP])
     return 1;
 }
 
-static int card_row(const om_onui *ui, const om_odlobby *lobby, int i, on_row *row, char text[LINE_CAP])
-{   /* what a player's card offers */
-    uint8_t acts[3], count = om_onui_card_rows(ui, acts);
-    const char *game;
-    if (i >= count) return 0;
-    row->name = text;
-    if (acts[i] == OM_PR_NEW) row->name = "Invite to a new room " ARROW;
-    else if (acts[i] == OM_PR_ASK) on_cat(on_cat(on_cat(text, "Ask to join "), ui->card.name), "'s room");
-    else {
-        game = on_room_game(ui, lobby);
-        on_cat(on_cat_max(on_cat(text, "Invite to my room ("), *game ? game : "it", TITLE_SHOWN), ")");
-    }
-    return 1;
-}
-
 int on_list_row(const om_onui *ui, const om_odlobby *lobby, int i, on_row *row, char text[LINE_CAP])
 {   /* row i of the screen showing; text holds the words put together */
     memset(row, 0, sizeof *row);
     if (ui->sc == OM_SC_PLAYERS) return i < lobby->np && player_row(&lobby->p[i], row, text);
-    if (ui->sc == OM_SC_PLAYER) return card_row(ui, lobby, i, row, text);
+    if (ui->sc == OM_SC_PLAYER) return on_card_row(ui, lobby, i, row, text);
     if (ui->sc != OM_SC_SETTINGS || i >= OM_ONUI_SET_ROWS) return 0;
     row->name = k_setting[i];
     row->value = setting_value(ui, i);
@@ -90,7 +79,7 @@ static void draw_row(const on_row *row, int x0, int x1, int y, int selected, uin
     int text_x = row->kind ? x0 + 21 : x0 + 6;
     if (row->kind)
         on_letter(row->name, x0 + 5, y + (row_height(row) - 13) / 2, 11, om_ui_mix(paper, g_colour[C_ACCENT], 200));
-    on_pen(selected ? g_colour[C_TEXT] : g_colour[C_ROW], paper);
+    on_pen(row->grey ? g_colour[selected ? C_LIGHT : C_DIM] : g_colour[selected ? C_TEXT : C_ROW], paper);
     g_text_max_w = (int16_t)(x1 - text_x - 30);
     g_text_scroll = (uint8_t)selected;
     on_text(SLOT_MEDIUM, row->name, text_x, y + 11);
@@ -107,17 +96,15 @@ static void draw_row(const on_row *row, int x0, int x1, int y, int selected, uin
     }
 }
 
-/* panel: the fill of the panel the list lies on, 0 for the bare background */
-static void draw_list_rows(const om_onui *ui, const om_odlobby *lobby, int x0, int x1, int y0, int shown,
-                           uint16_t panel)
+void on_list_rows(const om_onui *ui, const om_odlobby *lobby, int selected, int x0, int x1, int y0, int shown, uint16_t panel)
 {
     char text[LINE_CAP];
     on_row row;
-    int i, rows, top = on_list_top(ui->sel, shown), y = y0;
+    int i, rows, top = on_list_top(selected, shown), y = y0;
     for (i = top; i < top + shown && on_list_row(ui, lobby, i, &row, text); i++) {
-        int selected = ui->sel == i, bar_y1 = y + (row.detail ? 22 : 14);   /* a second line's descent too */
-        uint16_t paper = selected ? on_cursor_bar(x0, y, x1, bar_y1) : panel ? panel : on_backdrop(x0 + 40, y + 8);
-        draw_row(&row, x0, x1, y, selected, paper);
+        int on = selected == i, bar_y1 = y + (row.detail ? 22 : 14);   /* a second line's descent too */
+        uint16_t paper = on ? on_cursor_bar(x0, y, x1, bar_y1) : panel ? panel : on_backdrop(x0 + 40, y + 8);
+        draw_row(&row, x0, x1, y, on, paper);
         y += row_height(&row);
     }
     rows = i;
@@ -132,37 +119,10 @@ void on_players_view(const om_onui *ui, const om_odlobby *lobby)
     om_od_num(on_cat(online, DOT), lobby->online);
     if (ui->sess.in_room) on_crumb("Online " ARROW " Invite", 0);
     else on_crumb("Online " ARROW " Players", online);
-    draw_list_rows(ui, lobby, 10, 196, 48, 7, 0);
+    on_list_rows(ui, lobby, ui->sel, 10, 196, 48, 7, 0);
 }
 
 #define PANEL_Y 48                                      /* below the crumb: its descent ends at 47 */
-
-static const om_odpeer *peer_named(const om_odlobby *lobby, const char *name)
-{
-    uint8_t i;
-    for (i = 0; i < lobby->np; i++)
-        if (!strcmp(lobby->p[i].name, name)) return &lobby->p[i];
-    return 0;
-}
-
-void on_player_view(const om_onui *ui, const om_odlobby *lobby)
-{
-    const om_odpeer *peer = peer_named(lobby, ui->card.name);
-    uint8_t acts[3], n = om_onui_card_rows(ui, acts);
-    char text[LINE_CAP];
-    on_crumb("Online " ARROW " Players", 0);
-    on_box(40, PANEL_Y, 280, 99 + 17 * n, g_colour[C_PANEL], g_colour[C_ACCENT2]);
-    on_letter(ui->card.name, 50, 58, 21, g_colour[C_ACCENT]);
-    on_pen(g_colour[C_TEXT], g_colour[C_PANEL]);
-    on_text_face(SLOT_TITLE, OM_FACE_TITLE, ui->card.name, 77, 69, 0);
-    on_pen(g_colour[C_DIM], g_colour[C_PANEL]);
-    if (peer) {
-        on_text(SLOT_WIDE, peer_line(peer, text), 77, 80);
-        on_ping_bars(262, 68, peer->ping);
-        on_conn_tag(peer->conn, 258, 68, g_colour[C_DIM], g_colour[C_PANEL]);
-    }
-    draw_list_rows(ui, lobby, 50, 270, 98, 3, g_colour[C_PANEL]);
-}
 
 void on_settings_view(const om_onui *ui, const om_odlobby *lobby)
 {
@@ -170,7 +130,7 @@ void on_settings_view(const om_onui *ui, const om_odlobby *lobby)
     on_box(24, PANEL_Y, 296, 193, g_colour[C_PANEL], g_colour[C_ACCENT2]);
     on_pen(g_colour[C_TEXT], g_colour[C_PANEL]);
     on_text_face(SLOT_TITLE, OM_FACE_TITLE, "Online", 33, 68, 0);
-    draw_list_rows(ui, lobby, 33, 287, 75, OM_ONUI_SET_ROWS, g_colour[C_PANEL]);
+    on_list_rows(ui, lobby, ui->sel, 33, 287, 75, OM_ONUI_SET_ROWS, g_colour[C_PANEL]);
 }
 
 void on_terms_view(const om_onui *ui)

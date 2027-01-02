@@ -331,6 +331,38 @@ int main(void)
             s_name = 0;
         }
     }
+    for (lg = 0; lg < 2; lg++) {   /* a player's card with their games, and the players you share none with */
+        static om_cardgames cg;
+        static const int k_at[] = { 0, 1, 2, 3, 9, 249 };
+        int k, i, kind;
+        s_long = lg;
+        for (kind = 0; kind < 8; kind++)
+            for (k = 0; k < 6; k++) {
+                int count, at;
+                uint8_t acts[3];
+                base_state(OM_SC_PLAYER); lobby_rows(3, OM_OD_PEERS);
+                strcpy(u.card.name, l.p[1].name); u.card.kind = OM_HL_PEER;
+                u.card.flags = kind & 1 ? OM_HLP_ROOM : OM_HLP_LOBBY;            /* two rows, or one */
+                u.card.no_shared = l.p[1].no_shared = (uint8_t)(kind >> 1 & 1);
+                l.p[1].conn = 9u;
+                memset(&cg, 0, sizeof cg);
+                cg.peer = 3; cg.state = kind & 4 ? OM_CG_READING : OM_CG_READ; cg.total = kind & 4 ? 0 : 250;
+                count = om_onui_card_rows(&u, acts);
+                u.sel = (uint8_t)(k_at[k] < cg.total + count ? k_at[k] : 0);
+                at = om_cardgames_cursor(&cg, &u);
+                for (i = 0; i < cg.total; i++)
+                    om_cardgames_keep(&cg, at, i, lg ? "WWWWWWWWWWWWWWWWWWWWWWWW" : "WINTER HEAT", i % 2 == 0);
+                l.card_games = &cg;
+                CHECK_INT(om_ondraw_rows(&u, &l), count + cg.total);
+                snprintf(n, sizeof n, "card_%d_%d_%d", kind, k, lg); check(n);
+            }
+        for (k = 0; k < OM_OD_PEERS + 4; k++) {
+            base_state(k ? OM_SC_LOBBY : OM_SC_PLAYERS); lobby_rows(3, OM_OD_PEERS);
+            for (i = 0; i < OM_OD_PEERS; i++) { l.p[i].no_shared = (uint8_t)(i & 1); l.p[i].conn = 9u; }
+            u.sel = (uint8_t)k;
+            snprintf(n, sizeof n, "unshared_%d_%d", k, lg); check(n);
+        }
+    }
     {   /* the room's cover: one left edge for every shape (and the stand-in) */
         int x[ART_N], i;
         for (a = 0; a < ART_N; a++) {

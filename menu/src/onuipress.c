@@ -4,6 +4,7 @@
 #include "onuiparts.h"
 
 static const char k_leave_first[] = "Leave your room first";
+static const char k_no_shared[] = "You have no game in common";
 
 uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t keys)
 {
@@ -36,11 +37,15 @@ void onui_open_card(om_onui *ui, uint8_t back)
     onui_go_to(ui, OM_SC_PLAYER, (uint8_t)(ui->sess.in_room && (ui->is_host || back == OM_SC_ROOM) ? 1 : 0));
 }
 
-static void send_invite(om_onui *ui, const om_onhl *player)
-{
+int om_onui_card_blocked(const om_onui *ui, uint8_t row) { return ui->card.no_shared && row != OM_PR_ASK; }
+
+static int send_invite(om_onui *ui, const om_onhl *player)
+{   /* 0: not sent */
+    if (player->no_shared) { onui_notice(ui, k_no_shared); return 0; }
     om_room_invite(&ui->room, ui->me, player->name);
     strcpy(ui->sent, player->name);
     onui_ask_link(ui, OM_LA_INVITE, 0, player->id);
+    return 1;
 }
 
 static void press_library(om_onui *ui, uint16_t keys)
@@ -110,6 +115,7 @@ static void press_player_card(om_onui *ui, uint16_t keys)
     uint8_t rows[3], n_rows = om_onui_card_rows(ui, rows);
     if (keys & OM_PK_B) { onui_go_to(ui, ui->back, 0); return; }
     if (!(keys & OM_PK_A) || ui->sel >= n_rows) return;
+    if (om_onui_card_blocked(ui, rows[ui->sel])) { onui_notice(ui, k_no_shared); return; }
     switch (rows[ui->sel]) {
     case OM_PR_NEW:                                     /* the room, then the invite */
         if (ui->sess.in_room && ui->back != OM_SC_ROOM) { onui_notice(ui, k_leave_first); return; }
@@ -122,8 +128,7 @@ static void press_player_card(om_onui *ui, uint16_t keys)
         onui_ask_link(ui, OM_LA_ASKJOIN, 0, ui->card.id);
         break;
     default:
-        send_invite(ui, &ui->card);
-        onui_go_to(ui, OM_SC_ROOM, 0);
+        if (send_invite(ui, &ui->card)) onui_go_to(ui, OM_SC_ROOM, 0);
         break;
     }
 }

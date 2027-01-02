@@ -29,7 +29,7 @@ enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
                                             * terms, Disconnect */
 
 enum { OM_HL_NONE, OM_HL_CREATE, OM_HL_ROOM, OM_HL_PEER, OM_HL_CLASSIC };
-typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
+typedef struct { uint8_t kind, id, flags, no_shared; char name[OM_NAME_MAX + 1]; } om_onhl;   /* no_shared: a player you share no game with */
 enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2, OM_HLF_MINE = 4 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
 enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING, OM_HLP_LOADING, OM_HLP_RETURNING, OM_HLP_RECONNECTING,
        OM_HLP_OFFLINE };                            /* a player's place (ondraw.h OM_ODP_* agree) */
@@ -106,6 +106,7 @@ void om_onui_set_card(const om_ongame *games, uint8_t n);
 const om_ongame *om_onui_card(uint8_t *n);   /* what om_onui_set_card gave (NULL, 0: none) */
 /* a player's card rows (OM_PR_*): how many */
 uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3]);
+int om_onui_card_blocked(const om_onui *u, uint8_t row);      /* not with a player you share no game with */
 /* the library's toast for the invite waiting (u->inv), cut to fit out[cap] */
 #define OM_INVITE_TOAST 48u
 void om_onui_invite_toast(const om_onui *u, char *out, unsigned cap);

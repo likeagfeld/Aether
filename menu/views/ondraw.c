@@ -126,6 +126,7 @@ uint8_t om_ondraw_rows(const om_onui *ui, const om_odlobby *lobby)
     if (ui->sc == OM_SC_TERMS) return om_term_count();
     if (ui->sc == OM_SC_ROOM) return om_onui_room_rows(ui);
     while (rows < 32 && on_list_row(ui, lobby, rows, &row, text)) rows++;
+    if (ui->sc == OM_SC_PLAYER && lobby->card_games) rows = (uint8_t)(rows + lobby->card_games->total);
     return rows;
 }
 
@@ -165,6 +166,8 @@ void om_ondraw_hl(om_onui *ui, const om_odlobby *lobby)
         peer = &lobby->p[ui->sel];
     if (peer) highlight(&ui->hl, OM_HL_PEER, peer->idx, peer->where, peer->name);
     else highlight(&ui->hl, kind, 0, 0, "");
+    if (peer) ui->hl.no_shared = peer->no_shared;
+    if (ui->sc == OM_SC_PLAYER && (peer = on_peer_named(lobby, ui->card.name)) != 0) ui->card.no_shared = peer->no_shared;
 }
 
 static void draw_screen(const om_onui *ui, const om_odlobby *lobby)

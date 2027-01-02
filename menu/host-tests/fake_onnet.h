@@ -156,6 +156,11 @@ static int s_nrows, s_roster_client, s_last_rows, s_load_page1;    /* s_load_pag
 static uint8_t s_rgen = 1, s_rgen_after_p0;                        /* the gen moves to s_rgen_after_p0 after page 0 */
 static uint16_t s_rping[16];
 static char s_rname[16][13];
+static uint8_t s_rflags[16];                                   /* a row's SB_R_* toward us */
+/* a player's games (GAMES? with their number): s_pg_shared of s_pg_n first, 24 letters each */
+static int s_pg_n, s_pg_shared, s_pg_asks;
+static uint8_t s_pg_gen = 1, s_pg_flags, s_pg_from[64], s_pg_who;
+static void pg_title(char out[25], int gen, int i) { snprintf(out, 25, "GAME %03u OF LIST %03u WWW", (unsigned)i % 1000u, (unsigned)gen % 1000u); }
 static uint8_t s_poll_b[512][3];
 static int s_poll_n[512];
 /* frames lost on the line: the next s_drop_do ROOM_DOs never reach the helper, the next s_drop_room ROOMs never come
@@ -234,6 +239,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[0] = 0; r[1] = (uint8_t)rows; k = 2;
             for (i = 0; i < rows; i++, k += 20) {
                 r[k] = (uint8_t)(10 + start + i); r[k + 1] = SB_W_MENU;
+                r[k + 7] = s_rflags[start + i];
                 memcpy(r + k + 8, s_rname[start + i], strlen(s_rname[start + i]));
             }
             r[k++] = (uint8_t)s_nrows; r[k++] = (uint8_t)(rows ? start : 0); r[k++] = SB_LB_IN; r[k++] = 0;
@@ -315,6 +321,19 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_GAMES_Q: {
         int i = b[0];
+        if (n == 2) {
+            char title[25];
+            s_pg_who = b[1]; s_pg_from[s_pg_asks++ % 64] = b[0];
+            r[0] = s_pg_gen; r[1] = s_pg_flags; r[2] = (uint8_t)s_pg_n; r[3] = b[0]; r[4] = 0; k = 5;
+            for (; i < s_pg_n && k + 30 <= SB_MAX_BODY; i++, r[4]++) {
+                pg_title(title, s_pg_gen, i);
+                r[k++] = 0; r[k++] = 1; r[k++] = 0; r[k++] = (uint8_t)i;
+                r[k++] = i < s_pg_shared ? SB_GAME_THEIRS | SB_GAME_HERE | SB_GAME_PLAYABLE : SB_GAME_THEIRS;
+                k += lenstr(r + k, title);
+            }
+            reply(SB_T_GAMES, seq, r, k);
+            break;
+        }
         if (i && s_gm_lose) { s_gm_lose--; break; }
         r[0] = s_gm_gen; r[1] = s_gm_flags; r[2] = (uint8_t)s_gm_n; r[3] = b[0]; k = 5;   /* gen, flags, total, start, rows */
         s_gm_gen = (uint8_t)(s_gm_gen + s_gm_moves);
@@ -421,6 +440,7 @@ static void reset(const char *name)
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
     s_div = 8; s_lock = s_hint = 0; s_redivs = s_drops = s_reports = s_silents = 0; s_report_tries = -1;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
+    memset(s_rflags, 0, sizeof s_rflags); s_pg_n = s_pg_shared = s_pg_asks = 0; s_pg_gen = 1; s_pg_flags = 0;
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
     s_drop_do = s_drop_room = s_leave_real = 0; s_drop_op = s_mute_do = s_refuse_op = 0; s_refuse = 0; s_note = 0; s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ms = -1; s_dcd = 1;
     memset(s_cnt, 0, sizeof s_cnt);

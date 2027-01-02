@@ -47,6 +47,7 @@ static int player_row(int i, om_odpeer *row)
     row->conn = from.conn;
     row->where = from.where;                            /* OM_HLP_* and OM_ODP_* agree (onui.h) */
     row->host = from.host;
+    row->no_shared = from.no_shared;
     return 1;
 }
 
@@ -64,6 +65,7 @@ void lobby_fill(void)
     for (i = 0; g_on_lobby.np < OM_OD_PEERS && player_row(i, &g_on_lobby.p[g_on_lobby.np]); i++) g_on_lobby.np++;
     g_on_lobby.game = g_on_link.room_handle ? title_or_null(g_on_link.room_game) : 0;
     g_on_lobby.pick = g_on_ui.dl == OM_DL_REMOVE ? title_of(g_on_ui.rm_game, 0) : 0;
+    g_on_lobby.card_games = &g_on_link.card_games;
     g_on_lobby.room_ok = g_pick_ready;
     g_on_lobby.checking = g_pick_checking;
 }

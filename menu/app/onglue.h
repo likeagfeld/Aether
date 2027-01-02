@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "sbc.h"
 #include "linkrtt.h"
+#include "oncardgames.h"
 #include "onidx.h"
 #include "onmodem.h"
 #include "onpick.h"
@@ -71,6 +72,9 @@ typedef struct {
     uint8_t my_games_unread;                /* the card did not answer for them: MY_GAMES says that instead */
     uint8_t my_games_tries;                 /* times it may still be sent on this call (0: the helper has it) */
     const char *(*my_games_at)(int i, uint32_t *id);
+    om_cardgames card_games;                /* the player's whose card shows (onplayergames.c) */
+    uint8_t games_asked, games_from;        /* a page of them is asked for, from this one on */
+    uint32_t games_at;                      /* and the next not before this frame */
     sb_state_t state;
     sb_rooms_t rooms;
     uint8_t room_handle;                    /* our room as the last ROOM had it (0: none), its game, */
@@ -113,7 +117,7 @@ int om_glue_coming_back(const om_glue *g, uint32_t frame, const char **wait);
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
 /* a player: name is me's, or the STATE's; where: OM_HLP_*; host: his room's (OM_HLP_ROOM) */
-typedef struct { const char *name, *host; uint8_t where, idx, conn; uint16_t ping; uint32_t game; } om_glue_row;
+typedef struct { const char *name, *host; uint8_t where, idx, conn, no_shared; uint16_t ping; uint32_t game; } om_glue_row;
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r);
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);

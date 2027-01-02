@@ -31,7 +31,7 @@ EXTRA_test_sattimeout := ../lib/satiator/satiator.c
 CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # ONLINE.BIN's own files (tools/sbuild.py online_files) build for the host; a test links what it calls of them
 ONPARTS := -ffunction-sections -fdata-sections -Wl,--gc-sections -Istub_art -I../ui -I../views -I../../online
-GLUE    := $(addprefix ../app/,onglue.c ongluerooms.c ongluedisc.c onglueact.c onidxscan.c)
+GLUE    := $(addprefix ../app/,onglue.c ongluerooms.c ongluedisc.c onglueact.c onplayergames.c onidxscan.c)
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
 # satiator.c and sd.c and the overlay's card reads
 EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/satfs.c $(GLUE) \
@@ -174,7 +174,7 @@ CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
 # OM_GLUE_CAP_SEATS: a stand-in for the helper's bit (onglue.h: 0 there)
 ONNET_TESTS := test_onnet test_onpoll test_onlinkroom test_oncount test_oninvite test_onremove test_onleave test_onload \
-               test_onbrowse test_ondisc test_onmygames
+               test_onbrowse test_ondisc test_onmygames test_onplayergames
 define onnet_test
 EXTRA_$(1) := $$(GLUE) $$(addprefix ../app/,ongames.c onlobbyfill.c onpicker.c) ../../online/sbc.c ../../online/sbframe.c
 CFLAGS_$(1) := $$(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u

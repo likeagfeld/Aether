@@ -358,7 +358,9 @@ void om_glue_step(om_glue *g, om_onui *ui, uint32_t frame)
     case OM_GS_CALLING: dial_step(g, ui); break;
     case OM_GS_HELLO:   helper_step(g, ui, frame); break;
     case OM_GS_NAME:
-    case OM_GS_ONLINE:  if ((int32_t)(frame - g->next_poll) >= 0) lobby_poll(g, ui, frame); break;
+    case OM_GS_ONLINE:
+        if (!player_games_step(g, ui) && (int32_t)(frame - g->next_poll) >= 0) lobby_poll(g, ui, frame);
+        break;
     default:            break;
     }
 }

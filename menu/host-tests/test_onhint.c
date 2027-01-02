@@ -80,7 +80,10 @@ int main(void)
     u.is_host = 0;
     u.sess.in_room = 0;
     u.sc = OM_SC_PLAYER;
+    u.sel = 0;
     bar(&u, "A OK|B Back");                                  /* F2.3 */
+    u.card.no_shared = 1; bar(&u, "-A OK|B Back"); u.card.no_shared = 0;
+    u.sel = 1; bar(&u, "B Back"); u.sel = 0;                 /* on one of the player's games */
     u.sc = OM_SC_SETTINGS; u.sel = 1;
     bar(&u, "A Change|B Back");                              /* F1.b6 */
     u.sel = 3;

@@ -72,10 +72,15 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         return bar(out, n, u->nogame ? "YPick game\0XInvite\0BLeave\0" : "YChange game\0XInvite\0BLeave\0");
     }
     case OM_SC_PLAYERS:
-        return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");
+        if (!u->sess.in_room || !u->is_host) return bar(out, 0, "AOpen\0BBack\0");
+        return bar(out, 0, u->hl.no_shared ? "-AInvite\0BDone\0" : "AInvite\0BDone\0");
     case OM_SC_SETTINGS:                                   /* F1.b6; G.3 on a row that opens */
         return bar(out, 0, u->sel == 4 || u->sel == 5 ? "AOpen\0BBack\0" : "AChange\0BBack\0");
-    case OM_SC_PLAYER: return bar(out, 0, "AOK\0BBack\0");
+    case OM_SC_PLAYER: {
+        uint8_t rows[3];
+        if (u->sel >= om_onui_card_rows(u, rows)) return bar(out, 0, "BBack\0");      /* on one of their games */
+        return bar(out, 0, om_onui_card_blocked(u, rows[u->sel]) ? "-AOK\0BBack\0" : "AOK\0BBack\0");
+    }
     case OM_SC_TERMS: return bar(out, 0, "BBack\0");          /* G.4 */
     case OM_SC_CONNECT:
         if (u->ret) return bar(out, 0, "BStay offline\0");   /* back from a room's game */

@@ -16,13 +16,23 @@ void on_lobby_view(const om_onui *ui, const om_odlobby *lobby);
 uint8_t on_free_players(const om_odlobby *lobby);
 const om_odpeer *on_free_player(const om_odlobby *lobby, int j);
 
-/* onlists.c: the players, one player's card, the settings, the terms */
-typedef struct { const char *name, *detail, *tag, *value; uint16_t tag_colour; uint8_t kind; } on_row;
+#define ON_NO_SHARED "No game in common"
+
+/* onlists.c: the players, the settings, the terms */
+typedef struct { const char *name, *detail, *tag, *value; uint16_t tag_colour; uint8_t kind, grey; } on_row;
 int on_list_row(const om_onui *ui, const om_odlobby *lobby, int i, on_row *row, char text[LINE_CAP]);   /* 0: none */
+const char *on_peer_line(const om_odpeer *p, char text[LINE_CAP]);       /* where the player is */
+/* the rows from y0, shown of them at most, selected's under the cursor (-1: none); panel: the fill of the panel the
+ * list lies on, 0 for the bare background */
+void on_list_rows(const om_onui *ui, const om_odlobby *lobby, int selected, int x0, int x1, int y0, int shown, uint16_t panel);
 void on_players_view(const om_onui *ui, const om_odlobby *lobby);
-void on_player_view(const om_onui *ui, const om_odlobby *lobby);
 void on_settings_view(const om_onui *ui, const om_odlobby *lobby);
 void on_terms_view(const om_onui *ui);
+
+/* onplayercard.c: one player, what to do with them, their games */
+int on_card_row(const om_onui *ui, const om_odlobby *lobby, int i, on_row *row, char text[LINE_CAP]);
+const om_odpeer *on_peer_named(const om_odlobby *lobby, const char *name);      /* NULL: not listed */
+void on_player_view(const om_onui *ui, const om_odlobby *lobby);
 
 /* onroomview.c */
 void on_default_mark(int x, int y, uint16_t ink);      /* onroomview.c: a 5 x 5 diamond, the game's default */

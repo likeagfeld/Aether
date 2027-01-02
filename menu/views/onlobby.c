@@ -67,13 +67,17 @@ static void rooms_list(const om_odlobby *lobby, int selected)
 static void player_row(const om_odpeer *player, int y, int selected)
 {
     uint16_t paper = selected ? on_cursor_bar(193, y, 306, y + PLAYER_H - 2) : g_colour[C_PANEL];
+    char text[40];
     int tag_w;
+    on_cat(on_cat(text, player->name), player->no_shared && selected ? DOT ON_NO_SHARED : "");
     on_letter(player->name, 197, y + 3, 10, g_colour[C_ACCENT]);
     on_ping_bars(294, y + 12, player->ping);
     tag_w = on_conn_tag(player->conn, 290, y + 12, selected ? g_colour[C_TEXT] : g_colour[C_DIM], paper);
-    on_pen(selected ? g_colour[C_TEXT] : g_colour[C_ROW], paper);
+    if (player->no_shared) on_pen(g_colour[selected ? C_LIGHT : C_DIM], paper);
+    else on_pen(selected ? g_colour[C_TEXT] : g_colour[C_ROW], paper);
     g_text_max_w = (int16_t)(290 - tag_w - 3 - 212);
-    on_text(SLOT_MEDIUM, player->name, 212, y + 12);
+    g_text_scroll = (uint8_t)selected;
+    on_text(SLOT_MEDIUM, text, 212, y + 12);
 }
 
 static void players_list(const om_odlobby *lobby, int free, int selected)

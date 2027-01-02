@@ -26,6 +26,7 @@
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_CAP_LINKS   0x02000000u    /* STATE and ROOM pings carry SB_CONN_* in their top four bits; WELCOME: only when HELLO said it */
 #define SB_CAP_RAM4    0x04000000u    /* HELLO only: the 4 MB RAM cartridge is in */
+#define SB_CAP_PLAYER_GAMES 0x08000000u /* WELCOME only: GAMES? with a player's idx after the start gives that player's games */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
 /* 0x00800000 is taken: ROOMS says the game's own seats, asked for by the discs (sb/sbc.h) */
 /* 0x01000000 and the types 0x48-0x4B are taken: the discs' packed shared save (sb/sbc.h) */
@@ -65,7 +66,8 @@ enum { SB_W_CONNECTING = 0, SB_W_MENU = 1, SB_W_WITH_ME = 2, SB_W_WITH_OTHER = 3
 
 /* Row flags: ours toward a peer (i_ready), and theirs toward us (they_ready). */
 enum { SB_R_ASKED = 0x01, SB_R_PARTNER = 0x02, SB_R_READY = 0x04 };
-enum { SB_R_THEY_ASKED = 0x01, SB_R_DECLINED = 0x02, SB_R_THEY_READY = 0x04 };
+enum { SB_R_THEY_ASKED = 0x01, SB_R_DECLINED = 0x02, SB_R_THEY_READY = 0x04,
+       SB_R_NO_SHARED = 0x08 };     /* (Aether) both lists are known and share no game */
 
 /* What our lobby is doing (STATE trailer). */
 enum { SB_LB_OFF = 0, SB_LB_LOOKING = 1, SB_LB_IN = 2, SB_LB_IDLE_LEFT = 3, SB_LB_OFFLINE = 4, SB_LB_FULL = 5,
@@ -255,6 +257,9 @@ bool sbc_unready(void);
 /* (Aether) The helper's games list, every page: each row to row() as it comes, so nothing holds the list here. False: a
  * page did not come, and the rows given are no list. flags: sb_games_t's. */
 bool sbc_games(uint8_t* flags, void (*row)(const sb_game_t* game, void* ctx), void* ctx);
+/* (Aether) One page of a player's games from row start on (peer 0: ours with the partner's flags): the rows read, or -1.
+ * head: the list's gen, its flags and its total, there before the first row() */
+int sbc_games_page(uint8_t peer, int start, uint8_t head[3], void (*row)(const sb_game_t* game, void* ctx), void* ctx);
 /* -1: refused or no answer; 0: announced to peers (swap the disc yourself); 1: the helper is loading it;
  * 2: it is this disc and the partner's helper starts it with us; 3: a LOAD follows (SB_CAP_LOADS_DISCS). */
 int  sbc_pick(uint32_t game);

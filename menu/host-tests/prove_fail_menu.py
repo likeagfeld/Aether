@@ -113,7 +113,7 @@ M = [
  ("a full card: 24 games kept", "menu/app/onglue.h", "#define OM_GLUE_GAMES 96u", "#define OM_GLUE_GAMES 24u", "test_onfulllist"),
  ("a game not read under the heading", "menu/src/onpick.c", "has == OM_HAS_UNREAD ? s_whole :", "has == OM_HAS_UNREAD ? 1 :", "test_onfulllist"),
  ("a list past what is kept taken for whole", "menu/app/onglueact.c", "                    g_cache_n < OM_GLUE_GAMES && ", "", "test_onfulllist"),
- ("a list that changed between two pages taken for whole", "online/sbc.c", "if (start && r[0] != gen) part = SB_F_GAMES_PART;", "(void)gen;", "test_onfulllist"),
+ ("a list that changed between two pages taken for whole", "online/sbc.c", "if (start && head[0] != gen) part = SB_F_GAMES_PART;", "(void)gen;", "test_onfulllist"),
  ("a list still being read taken for whole", "menu/app/onglueact.c", "(SB_F_GAMES_BUSY | SB_F_GAMES_PART)", "SB_F_GAMES_PART", "test_onfulllist"),
  ("a list from before our games came taken for whole", "menu/app/onglueact.c", "!g->my_games_tries && ", "", "test_onfulllist"),
  ("a game not read never asked for", "menu/app/onpicker.c", "id = k >= 0 ? g_cache_id[k] : disc_id(at);", "id = k >= 0 ? g_cache_id[k] : 0;", "test_onfulllist"),
@@ -192,6 +192,15 @@ M = [
  ("reset: a short Start waits to the end", "menu/ui/pad.c", " || !(s_prev & PER_DGT_ST))) {", ")) {", "test_padstart"),
  ("reset: a Start from before a launch acts after it", "menu/ui/pad.c", " || s_start > OM_PAD_START_WAIT + 1)", ")", "test_padstart"),
  ("reset: a new screen keeps the old one's Start", "menu/ui/pad.c", "s_repd = 0; s_start = 0; }", "s_repd = 0; }", "test_padstart"),
+ ("card games: the helper asked with the frame held", "menu/app/onplayergames.c", "    sbc_step = sbc_nowait = true;", "    sbc_step = true;", "test_onplayergames"),
+ ("card games: rows of an older list kept", "menu/app/onplayergames.c", "        memset(p->games->row, 0, sizeof p->games->row);\n", "", "test_onplayergames"),
+ ("card games: nothing read above the rows showing", "menu/src/oncardgames.c", "        if (missing(games, i)) return i >=", "        if (0 && missing(games, i)) return i >=", "test_onplayergames"),
+ ("card games: a busy helper asked each frame", "menu/app/onplayergames.c", "if (rows < 0 || busy || (", "if (rows < 0 || (", "test_onplayergames"),
+ ("card games: an older helper asked", "menu/app/onplayergames.c", " || !(sbc_helper_caps & SB_CAP_PLAYER_GAMES)", "", "test_onplayergames"),
+ ("card games: the drive read while an answer is due", "menu/app/onplayergames.c", "return g->games_asked = g->due = 1;", "return g->games_asked = 1;", "test_onplayergames"),
+ ("no game in common: invited from the players' list", "menu/src/onuipress.c", "    if (player->no_shared) { onui_notice(ui, k_no_shared); return 0; }\n", "", "test_onplayergames"),
+ ("no game in common: invited from the card", "menu/src/onuipress.c", "return ui->card.no_shared && row != OM_PR_ASK;", "(void)ui; return (void)row, 0;", "test_onplayergames"),
+ ("no game in common: another of the row's bits taken for it", "menu/app/ongluerooms.c", "(peer->they_ready & SB_R_NO_SHARED) != 0", "peer->they_ready != 0", "test_onplayergames"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0
