@@ -85,6 +85,23 @@ class Delivery(Notes):
         self.advance(1.0)
         self.assertEqual([t for _, _, _, t in self.notes(wb)], ["lobby one", "lobby two"])
 
+    def test_a_sender_whom_an_old_copy_of_another_room_still_lists(self):
+        (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
+        self.do(wa, op="create")
+        self.advance(2.5)
+        self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joins")
+        old = sb.Room(7, c.hid, self.clock())
+        old.members = [c.hid, a.hid]
+        b.rooms.by_id = dict([(7, old)] + list(b.rooms.by_id.items()))
+        self.raw(a, b, 99, b"hello", scope=1)
+        self.advance(0.25)
+        self.assertEqual([t for _, _, _, t in self.notes(wb)], ["hello"])
+        b.rooms.leave()
+        self.raw(a, b, 100, b"too late", scope=1)
+        self.advance(0.25)
+        self.assertEqual(self.notes(wb), [])
+
     def test_the_ring_keeps_the_last_twenty(self):
         (a, b), (wa, wb) = self.pages("A", "B")
         for i in range(sb.NOTE_KEEP + 3):

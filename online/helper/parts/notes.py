@@ -29,13 +29,10 @@ class Notes:
         return ok
 
     def _room_of(self, hid, room):
-        """The rid of the room a note belongs to: its sender's room for a room note, else None (the lobby)."""
-        if not room:
-            return None
-        for r in self.L.rooms.by_id.values():
-            if hid in r.members:
-                return r.rid
-        return -1
+        """The room a note belongs to: a room note goes to its sender's room alone, so that is ours; -1: we have left it.
+        None: the lobby."""
+        r = self.L.rooms.room()
+        return None if not room else r.rid if r is not None and hid in r.members else -1
 
     def _keep(self, hid, text, room):
         self.n += 1

@@ -2306,6 +2306,8 @@ MUTATIONS = [
     (PY, "cannot load: it ends for the others too", "        if st[\"kind\"] != K_LOCKSTEP or len(left) < 2", "        if True or len(left) < 2"),
     (PY, "cannot load: nobody reads who", "        self.rooms.say(r, short, me_too=False)\n        self.L.news.tell(line, short)\n        left =", "        left ="),
     (PY, "cannot load: a console that loaded meanwhile does not read why", "            self.reason = self.links.news.up()\n", "            pass\n"),
+    (PY, "notes: the page shows every note", "[n for n in self.ring if n[\"rid\"] == mine]", "list(self.ring)"),
+    (PY, "notes: a note of a room we left is the lobby's", "hid in r.members else -1\n", "hid in r.members else None\n"),
     (PY, "game settings: a game keeps the last one's", "        line = self.game_settings.picked(r) if new else \"\"\n", "        line = \"\"\n"),
     (PY, "game settings: nobody reads the change", "        if line and not moves:\n", "        if False:\n"),
     (PY, "game settings: the delay chosen is forgotten", "            self.game_settings.chose(r, \"delay\", mode)\n", "            pass\n"),
