@@ -457,7 +457,7 @@
     },
     {
       "disc": "SBSTREET",
-      "match_id": "C38E1058",
+      "match_id": "87D0D60E",
       "name": "Street Racer Extra (Aether)",
       "disc_title": "STREET RACER EXTRA",
       "method": "lockstep",
@@ -468,7 +468,97 @@
         "image": "Street Racer Extra (Japan), Redump",
         "track01_md5": "c443dbeb05cee26a07dc177e89ff86ef"
       },
-      "track01_md5": "5157477626a0a262ae926f6867a27d91"
+      "track01_md5": "3395363202f61fe70a50f4a9a85b1816"
+    },
+    {
+      "disc": "SBVRACE",
+      "match_id": "CCEC903A",
+      "name": "Virtua Racing (Aether)",
+      "disc_title": "VIRTUA RACING",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Virtua Racing (USA) (15S), Redump",
+        "track01_md5": "3879222252c6cd12c5311ef9e05ec9e3"
+      },
+      "track01_md5": "44c1b9d2877b74465698a085c6a9fed2"
+    },
+    {
+      "disc": "SBPUZZ",
+      "match_id": "3A56EEB9",
+      "name": "Super Puzzle Fighter II Turbo (Aether)",
+      "disc_title": "SUPER PUZZLE FIGHTER II",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Super Puzzle Fighter II Turbo (USA), Redump",
+        "track01_md5": "b1e230ce20706615af0f1edaf2291345"
+      },
+      "track01_md5": "d49181f62d50a16c508b79e9b3f84874"
+    },
+    {
+      "disc": "SBPARO",
+      "match_id": "7A155013",
+      "name": "Sexy Parodius (Aether)",
+      "disc_title": "SEXY PARODIUS",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Sexy Parodius (Japan), Redump",
+        "track01_md5": "84dca55d9d6d3ce5a0e9855aa2d4fc96"
+      },
+      "track01_md5": "21815f242bc28da8fa7bf49d739258a3"
+    },
+    {
+      "disc": "SBSALA",
+      "match_id": "4DBC011E",
+      "name": "Salamander Deluxe Pack Plus (Aether)",
+      "disc_title": "SALAMANDER DELUXE PACK",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Salamander Deluxe Pack Plus (Japan), Redump",
+        "track01_md5": "169d675542c5515e1a04241419cf4d73"
+      },
+      "track01_md5": "96a40c7d753471d0915b349e6426fe88"
+    },
+    {
+      "disc": "SBBATS",
+      "match_id": "6A53A0C3",
+      "name": "Batsugun (Aether)",
+      "disc_title": "BATSUGUN",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Batsugun (Japan), Redump",
+        "track01_md5": "f926cebcc89bc05f85133987c2dde2da"
+      },
+      "track01_md5": "8b14c592ade88676347ef18db2b0b79a"
+    },
+    {
+      "disc": "SBELEV",
+      "match_id": "5DC721CE",
+      "name": "Elevator Action Returns (Aether)",
+      "disc_title": "ELEVATOR ACTION RETURNS",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Elevator Action^2 - Returns (Japan), Redump",
+        "track01_md5": "b3ef66f9cbc8b007560c4a5d11c69aed"
+      },
+      "track01_md5": "f13c76389a9e2214ed9a21c24efef651"
     },
     {
       "disc": "SBLOBBY",

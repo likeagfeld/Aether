@@ -68,7 +68,8 @@ AREAS = "JTUBKAEL"
 AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG",
                           "SBTANK", "SBMEGA", "SBBLAST", "SBBR", "SBGAREG", "SBCHO", "SBCOTTON", "SBDDP", "SBFV",
                           "SBGFORCE", "SBOASIS", "SBSFA", "SBVF2", "SBDEC", "SBRALJ", "SBVON", "SBASTAL", "SBDUKE",
-                          "SBSONR", "SBNIGHT", "SBMANX", "SBSTREET"})
+                          "SBSONR", "SBNIGHT", "SBMANX", "SBSTREET", "SBVRACE", "SBPUZZ", "SBPARO", "SBSALA", "SBBATS",
+                          "SBELEV"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
 # (the user, 2026-12-23: every game that passed the Lite runs on two emulated consoles gets it, untested on real Saturns)
 AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR", "SBTANK", "SBGH", "SBKER4", "SBWC2", "SBWH4", "SBCHO", "SBCOTTON",

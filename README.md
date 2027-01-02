@@ -238,6 +238,12 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | NiGHTS into Dreams | 2 |  | untested |
 | Manx TT SuperBike | 2 |  | untested |
 | Street Racer Extra | 2 to 8 (1 on each Saturn) |  | untested |
+| Virtua Racing | 2 |  | untested |
+| Super Puzzle Fighter II | 2 |  | untested |
+| Sexy Parodius | 2 |  | untested |
+| Salamander Deluxe Pack | 2 |  | untested |
+| Batsugun | 2 |  | untested |
+| Elevator Action Returns | 2 |  | untested |
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Untested** games haven't been played through on two real Saturns yet. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 

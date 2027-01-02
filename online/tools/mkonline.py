@@ -199,22 +199,22 @@ GAMES = {
                      SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None),
     "SBVRACE": Game(DISPLAY_NAMES["SBVRACE"], "Virtua Racing (USA) (15S), Redump",
                     "3879222252c6cd12c5311ef9e05ec9e3", ("virtua-racing/mkvr.py", "vrac", []),
-                    SB + ["--mailbox", "06003FFC", "--save", "VRONLINE_00:002FC000:950"], None, False),
+                    SB + ["--mailbox", "06003FFC", "--save", "VRONLINE_00:002FC000:950"], None),
     "SBPUZZ": Game(DISPLAY_NAMES["SBPUZZ"], "Super Puzzle Fighter II Turbo (USA), Redump",
                    "b1e230ce20706615af0f1edaf2291345", ("puzzle-fighter/mkspf.py", "spf", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "PZL_F_ON_01:002FC000:1E0"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "PZL_F_ON_01:002FC000:1E0"], None),
     "SBPARO": Game(DISPLAY_NAMES["SBPARO"], "Sexy Parodius (Japan), Redump",
                    "84dca55d9d6d3ce5a0e9855aa2d4fc96", ("sexy-parodius/mksexy.py", "sexy", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "SEXYPARO_ON:002FC000:A0"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "SEXYPARO_ON:002FC000:A0"], None),
     "SBSALA": Game(DISPLAY_NAMES["SBSALA"], "Salamander Deluxe Pack Plus (Japan), Redump",
                    "169d675542c5515e1a04241419cf4d73", ("salamander/mksala.py", "sala", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "SALAMAND_ON:002FC000:1F4"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "SALAMAND_ON:002FC000:1F4"], None),
     "SBBATS": Game(DISPLAY_NAMES["SBBATS"], "Batsugun (Japan), Redump",
                    "f926cebcc89bc05f85133987c2dde2da", ("batsugun/mkbats.py", "bats", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "BATSUGUN_ON:002FC000:2D0"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "BATSUGUN_ON:002FC000:2D0"], None),
     "SBELEV": Game(DISPLAY_NAMES["SBELEV"], "Elevator Action^2 - Returns (Japan), Redump",
                    "b3ef66f9cbc8b007560c4a5d11c69aed", ("elevator-action/mkelev.py", "elev", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "ELEVATOR_ON:002FC000:FC"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "ELEVATOR_ON:002FC000:FC"], None),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -228,16 +228,19 @@ MATCH_IDS = {"SBBOMB": "A3215DBE", "SBGH": "A154E673", "SBMEGA": "35D0E4A3", "SB
              "SBRALJ": "D00E85D1", "SBDAY": "9E374B4A", "SBVON": "FA6315FF", "SBPB3": "61B4B7F1",
              "SBVFR": "85EC2AEC", "SBPUYO": "14EC1AFB", "SBWWS": "C3199A15", "SBTUSK": "1FBA7B8E",
              "SBASTAL": "EFFEF4D1", "SBDUKE": "44E8334D", "SBSONR": "5C4D407D",
-             "SBNIGHT": "A4A436D2", "SBMANX": "07EB393A", "SBSTREET": "C38E1058"}
+             "SBNIGHT": "A4A436D2", "SBMANX": "07EB393A", "SBSTREET": "87D0D60E", "SBVRACE": "CCEC903A",
+             "SBPUZZ": "3A56EEB9", "SBPARO": "7A155013", "SBSALA": "4DBC011E", "SBBATS": "6A53A0C3", "SBELEV": "5DC721CE"}
 
 # The same games' discs for the NetLink modem only (without --adapter), in the feed until the discs for both modems replaced them: retired,
-# still what this kit builds and what pins.json holds.
+# still what this kit builds and what pins.json holds. The last six were in no feed.
 MODEM_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDHL": "342BC13B", "SBTANK": "038016A5",
              "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E", "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757",
              "SBDDP": "FB760DF2", "SBFV": "56E4E852", "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D",
              "SBTDD3": "9E1A2E02", "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
              "SBBLAST": "51C94A11", "SBBR": "C0392131", "SBDEC": "057E7EEF", "SBRALJ": "4B57DD4E", "SBVON": "E6B04577",
-             "SBASTAL": "E793BA00", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442"}
+             "SBASTAL": "E793BA00", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442",
+             "SBSTREET": "C38E1058", "SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC",
+             "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -350,13 +353,15 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
                "SBCOTTON v0.10": "89005BE5", "SBSFA v0.10": "B6B75AE1", "SBBLAST v0.4": "51C94A11",
                "SBBR v0.10": "C0392131", "SBDEC v0.10": "057E7EEF", "SBRALJ v0.11": "4B57DD4E",
                "SBVON v0.12": "E6B04577", "SBASTAL modem only": "E793BA00", "SBDUKE modem only": "AF9B9A41",
-               "SBSONR modem only": "824C4DCA", "SBNIGHT modem only": "F64DBC6E", "SBMANX modem only": "8F7C4442"}
+               "SBSONR modem only": "824C4DCA", "SBNIGHT modem only": "F64DBC6E", "SBMANX modem only": "8F7C4442",
+               "SBSTREET modem only": "C38E1058", "SBVRACE modem only": "54511DA7", "SBPUZZ modem only": "4E1F8A33",
+               "SBPARO modem only": "75161DBC", "SBSALA modem only": "97EB05B8", "SBBATS modem only": "05BBECC6",
+               "SBELEV modem only": "D1FF0866"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866", "SBRALJ": "77759515",
-            "SBGAREG": "DF74226B", "SBBR": "F174B014"}
+NEXT_IDS = {"SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
 
 # --adapter: the disc for both modems. In the feed: those that are in MATCH_IDS too.
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
