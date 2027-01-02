@@ -3,7 +3,7 @@
 Disc: X-Men vs. Street Fighter (Japan) (3M) T-1226G V1.002, Redump, Track 01 md5 0c9a8b0b0e062943b458c7f2bf381119, 40 audio tracks.
 The online disc is SBXVSF, its match id in `tools/mkonline.py`.
 
-Every console needs the 4 MB RAM cartridge beside its way online: a Saturn with the WiFi adapter on port 2 (not made yet, below), or a
+Every console needs the 4 MB RAM cartridge beside its way online: a Saturn with the WiFi adapter on port 2, or a
 MiSTer or emulator with modem and cartridge at once. A 1 MB cartridge doesn't do, though the game doesn't refuse it.
 
 ## What a session plays
@@ -54,7 +54,7 @@ XVSF_RAM=ram.bin python3 -m unittest test_patch                       # with 1 M
 | 0x06013BA0-0x06013FFF | the save's code, in the boot program's last sector |
 | 0x06001C00-0x06001EEF | variables |
 | 0x06007240-0x0600764B | the session's save |
-| 0x0600764C-0x06007FFF | the program's stack, moved from 0x06001800 down: the adapter's module goes to 0x06001010-0x06001BFF |
+| 0x0600764C-0x06007FFF | the program's stack, moved from 0x06001800 down, the boot program's too (mkxvsf.py): the adapter's module is at 0x06001010-0x06001BFF |
 | 0x0601E460-0x0601E9A7 | Aether's return code: the game's flags lie over its place (0x06002800); put back before a leave |
 
 Nothing in low RAM is free: a fight fills it. Measured with a core that marks every byte written, over versus, arcade, options and demos.
@@ -65,5 +65,5 @@ XMEN_VS_ON_, 0x3E0 bytes (the retail one is XMEN_VS_SF_), through patches/common
 
 ## Runs (emulator, 2027-01-02)
 
-The experiment log has them, game-xmen-vs-street-fighter.md. Not tried: a real Saturn, the WiFi adapter with the cartridge, the arcade's last
+The experiment log has them, game-xmen-vs-street-fighter.md. Not tried: a real Saturn, the arcade's last
 opponent, its ending, options changed in a session and read again in the next one.

@@ -135,7 +135,7 @@ GAMES = {
     # the main program's level, and that interrupt gets in
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 159, 8, dense=1, waits=1, after=(0x060073C8, "in"), ends=1),
     # its step runs in V-BLANK-OUT, which comes in the middle of a visit, and other interrupts are open under it. Every console has the 4 MB
-    # RAM cartridge in the slot
+    # RAM cartridge in the slot. Played over the adapter: two rooms of two, 3,607 and 3,617 steps (emulated)
     "xmen-vs-street-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, lets=1, inside=1),
     # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
     "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
