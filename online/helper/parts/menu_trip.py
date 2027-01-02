@@ -10,6 +10,7 @@ class MenuTrip:
         self.before = None                  # the news our line took the place of: it waits for the menu
         self.failed = False                 # the menu did not load from this disc
         self.loaded_for = 0                 # the game a room's start had our Saturn load, until it is there
+        self.reason = None                  # ... and the news as that start ended meanwhile
         self.room = None                    # the room we were in at the last look
         self.missed_t = None                # since when the room plays without us
 
@@ -111,7 +112,11 @@ class MenuTrip:
 
     def on_loading(self, game):
         cur = self.links.rooms.our_start.current if self.links else None
-        self.loaded_for = game if cur and cur[2] == game else 0
+        self.loaded_for, self.reason = game if cur and cur[2] == game else 0, None
+
+    def start_ended(self, game):
+        if self.loaded_for == game:
+            self.reason = self.links.news.up()
 
     def on_hello(self, came_back):
         """came_back: it had gone to load its menu."""
@@ -122,7 +127,8 @@ class MenuTrip:
         if came_back and not self.failed:
             self._did_not("the menu did not load")
         elif loaded_for == game and not self._stays():
-            self.begin("The start was cancelled")
+            self.links.news.tell(*self.reason or ("The start was cancelled",))
+            self.begin()
 
     def _did_not(self, why):
         log.info("%s: it stays on %08X", why, self.helper.game)

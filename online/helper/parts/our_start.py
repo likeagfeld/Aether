@@ -81,6 +81,17 @@ class OurStart:
         if back and (L.has_menu() or L.versions.rows(game) and not L.rooms_client):     # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
 
+    def cannot_load(self):
+        """Our Saturn cannot load the start's game: the room's host hears it."""
+        r = self.rooms.room()
+        if r is None or not self.current or self.current[0] != r.rid:
+            return
+        stamp = self.current[1] & 0xFF
+        if r.host == self.L.hid:
+            self.rooms.host_start.cannot_load(r, r.host, stamp)
+        else:
+            self.rooms.messages.ask(r, RQ_CANNOT, stamp)
+
     def came_back(self):
         """Our Saturn went to load the start's game and is on Aether's menu again, which asks its player nothing: a start
         of our room ends."""

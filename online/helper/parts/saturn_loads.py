@@ -63,6 +63,7 @@ class SaturnLoads:
             log.info("LOADING %08X: the Saturn cannot load it", game)
             if L and L.partner.want == game:
                 L.partner.drop("our Saturn cannot load it")
+                L.rooms.our_start.cannot_load()
             if self.helper.pick == game:
                 self.helper.set_pick(0)
             return self.helper.ok(seq)

@@ -599,6 +599,7 @@ ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often
 RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
+NEWS_DISC = 28              # ... a line this long fits a game disc's room screen
 MIN_PLAYERS = 2             # a lockstep or relay game never starts with fewer (the start's E_NOBODY)
 OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
 NO_MEMORY = ("has no memory for", "have no memory for")
@@ -831,6 +832,7 @@ PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: non
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
 RQ_WAIT, RQ_UNWAIT = 7, 8
 RQ_READY, RQ_UNREADY = 9, 10
+RQ_CANNOT = 12              # our Saturn cannot load the start's game (a: the start's stamp, its low byte)
 RQ_ASK = 11                 # is this room still yours? The room, or D_ROOM_NO: that an older host sends too, else nothing
 
 
@@ -10312,7 +10314,7 @@ def room_pack(r, now):
 
 def start_watch(ask_t):
     """What the room's host keeps beside a start and never sends (HostStart): it asks from ask_t on."""
-    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={})
+    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={}, failed=[])
 
 
 def room_unpack(body, now):
@@ -11052,6 +11054,26 @@ class HostStart:
             return E_BAD_BODY, 0
         return 0, len(missing)
 
+    def cannot_load(self, r, hid, stamp):
+        """Host: that console says it cannot load the start's game. Nobody left to play with: the start is over, else the
+        host is asked now."""
+        st = r.start
+        if r.phase not in (PH_LOADING, PH_WAITING) or not st or st.get("go") or st["stamp"] & 0xFF != stamp or \
+                hid in st["failed"] or hid not in self.rooms.start_loading.included(st):
+            return
+        st["failed"].append(hid)
+        name = self.rooms.name_of(hid, r)
+        line = "%s can't load %s" % (name, r.title or "the game")
+        short = line if len(line) <= NEWS_DISC else "%s can't load the game" % name
+        self.rooms.say(r, short, me_too=False)
+        self.L.news.tell(line, short)
+        left = [h for h in self.rooms.start_loading.included(st) if h not in st["failed"]]
+        if st["kind"] != K_LOCKSTEP or len(left) < 2 or st["lshost"] not in left or not set(left) & set(st["plays"]):
+            self.cancel(r, line)
+        else:
+            self.set_phase(r, PH_WAITING, line + "; the host decides")
+            self.rooms.changed(r)
+
     def say_cancelled(self, r):
         self.rooms.say(r, "%s cancelled the start" % self.rooms.name_of(self.L.hid), me_too=False)
         self.L.news.tell("Start cancelled")       # else our own "Starting in" stands until NEWS_S
@@ -11344,6 +11366,17 @@ class OurStart:
         if back and (L.has_menu() or L.versions.rows(game) and not L.rooms_client):     # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
 
+    def cannot_load(self):
+        """Our Saturn cannot load the start's game: the room's host hears it."""
+        r = self.rooms.room()
+        if r is None or not self.current or self.current[0] != r.rid:
+            return
+        stamp = self.current[1] & 0xFF
+        if r.host == self.L.hid:
+            self.rooms.host_start.cannot_load(r, r.host, stamp)
+        else:
+            self.rooms.messages.ask(r, RQ_CANNOT, stamp)
+
     def came_back(self):
         """Our Saturn went to load the start's game and is on Aether's menu again, which asks its player nothing: a start
         of our room ends."""
@@ -11627,6 +11660,8 @@ class RoomMessages:
             err = self.rooms.mark_ready(r, p.hid, op == RQ_READY)
             if err:
                 self._refuse(p, rid, op, err)
+        elif op == RQ_CANNOT:
+            self.rooms.host_start.cannot_load(r, p.hid, a)
         elif r.playing and op in (RQ_TAKE, RQ_DETACH):
             self._refuse(p, rid, op, self.rooms.host_start.busy(r))
         elif op == RQ_TAKE:
@@ -14290,6 +14325,7 @@ class DiscLaunch:
 
     def start_ended(self, game):
         """The room's start for game ended before it began here: a load not sent yet stays unsent."""
+        self.helper.trip.start_ended(game)
         if self.at is not None and not self.lobby:
             self.at = None
             log.info("start of %08X ended: its load is cancelled", game)
@@ -14534,6 +14570,7 @@ class SaturnLoads:
             log.info("LOADING %08X: the Saturn cannot load it", game)
             if L and L.partner.want == game:
                 L.partner.drop("our Saturn cannot load it")
+                L.rooms.our_start.cannot_load()
             if self.helper.pick == game:
                 self.helper.set_pick(0)
             return self.helper.ok(seq)
@@ -14597,6 +14634,7 @@ class MenuTrip:
         self.before = None                  # the news our line took the place of: it waits for the menu
         self.failed = False                 # the menu did not load from this disc
         self.loaded_for = 0                 # the game a room's start had our Saturn load, until it is there
+        self.reason = None                  # ... and the news as that start ended meanwhile
         self.room = None                    # the room we were in at the last look
         self.missed_t = None                # since when the room plays without us
 
@@ -14698,7 +14736,11 @@ class MenuTrip:
 
     def on_loading(self, game):
         cur = self.links.rooms.our_start.current if self.links else None
-        self.loaded_for = game if cur and cur[2] == game else 0
+        self.loaded_for, self.reason = game if cur and cur[2] == game else 0, None
+
+    def start_ended(self, game):
+        if self.loaded_for == game:
+            self.reason = self.links.news.up()
 
     def on_hello(self, came_back):
         """came_back: it had gone to load its menu."""
@@ -14709,7 +14751,8 @@ class MenuTrip:
         if came_back and not self.failed:
             self._did_not("the menu did not load")
         elif loaded_for == game and not self._stays():
-            self.begin("The start was cancelled")
+            self.links.news.tell(*self.reason or ("The start was cancelled",))
+            self.begin()
 
     def _did_not(self, why):
         log.info("%s: it stays on %08X", why, self.helper.game)

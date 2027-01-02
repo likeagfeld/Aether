@@ -154,6 +154,26 @@ class HostStart:
             return E_BAD_BODY, 0
         return 0, len(missing)
 
+    def cannot_load(self, r, hid, stamp):
+        """Host: that console says it cannot load the start's game. Nobody left to play with: the start is over, else the
+        host is asked now."""
+        st = r.start
+        if r.phase not in (PH_LOADING, PH_WAITING) or not st or st.get("go") or st["stamp"] & 0xFF != stamp or \
+                hid in st["failed"] or hid not in self.rooms.start_loading.included(st):
+            return
+        st["failed"].append(hid)
+        name = self.rooms.name_of(hid, r)
+        line = "%s can't load %s" % (name, r.title or "the game")
+        short = line if len(line) <= NEWS_DISC else "%s can't load the game" % name
+        self.rooms.say(r, short, me_too=False)
+        self.L.news.tell(line, short)
+        left = [h for h in self.rooms.start_loading.included(st) if h not in st["failed"]]
+        if st["kind"] != K_LOCKSTEP or len(left) < 2 or st["lshost"] not in left or not set(left) & set(st["plays"]):
+            self.cancel(r, line)
+        else:
+            self.set_phase(r, PH_WAITING, line + "; the host decides")
+            self.rooms.changed(r)
+
     def say_cancelled(self, r):
         self.rooms.say(r, "%s cancelled the start" % self.rooms.name_of(self.L.hid), me_too=False)
         self.L.news.tell("Start cancelled")       # else our own "Starting in" stands until NEWS_S

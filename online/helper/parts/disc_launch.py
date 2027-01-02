@@ -71,6 +71,7 @@ class DiscLaunch:
 
     def start_ended(self, game):
         """The room's start for game ended before it began here: a load not sent yet stays unsent."""
+        self.helper.trip.start_ended(game)
         if self.at is not None and not self.lobby:
             self.at = None
             log.info("start of %08X ended: its load is cancelled", game)

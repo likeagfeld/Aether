@@ -93,7 +93,7 @@ def room_pack(r, now):
 
 def start_watch(ask_t):
     """What the room's host keeps beside a start and never sends (HostStart): it asks from ask_t on."""
-    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={})
+    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={}, failed=[])
 
 
 def room_unpack(body, now):

@@ -71,7 +71,7 @@ class MenuHome(menu_consoles.MenuConsoles):
         a.l.rooms.host_start.decide(sb.DEC_CANCEL)
         self.advance(40)
         c.up(BM)
-        self.home(c, "The start was cancelled")
+        self.home(c, "A cancelled the start")
 
     def test_leaving_the_room_on_the_disc(self):
         a, b = self.on_discs("A", "B")

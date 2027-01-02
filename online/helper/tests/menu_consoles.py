@@ -27,6 +27,7 @@ class Console:
         self.next_poll = 0.0
         self.plays = False                  # it answers START with GO, and is in the game
         self.takes, self.loads = True, []   # False: it reads LOAD and does nothing; every (game, the last lines read) it was told
+        self.lacks = ()                     # games on its list whose disc its card cannot load
         self.news = []                      # what its screen has shown, in order
         self.menu_lost = False              # its menu does not load: the same disc calls again
         self.up(0)
@@ -53,6 +54,8 @@ class Console:
         self.loads.append((game, self.news[-2:]))
         if not self.takes:
             return
+        if game in self.lacks:
+            return self.ask(sb.T_LOADING, struct.pack(">IB", game, sb.LD_FAILED))
         self.ask(sb.T_LOADING, struct.pack(">IB", game, 0))
         self.ask(sb.T_BYE, bytes([sb.BYE_KEEP]))
         self.off()

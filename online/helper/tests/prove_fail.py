@@ -2300,6 +2300,12 @@ MUTATIONS = [
     (PY, "edge own: another screen keeps the last one's", "            self.more = 0 if now - self.more_t < 2.0 else self.more\n", ""),
     (PY, "edge own: a raise's frames are the FIFO's wait", "            f.fifo_samples.clear() ", "            pass "),
     (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT\n", "EDGE_CATCH_RUNS\n"),
+    (PY, "cannot load: the host is not told", "            self.rooms.messages.ask(r, RQ_CANNOT, stamp)\n", "            pass\n"),
+    (PY, "cannot load: our own console's is not counted", "            self.rooms.host_start.cannot_load(r, r.host, stamp)\n", "            pass\n"),
+    (PY, "cannot load: two players are asked, not sent home", "or len(left) < 2 or st[", "or st["),
+    (PY, "cannot load: it ends for the others too", "        if st[\"kind\"] != K_LOCKSTEP or len(left) < 2", "        if True or len(left) < 2"),
+    (PY, "cannot load: nobody reads who", "        self.rooms.say(r, short, me_too=False)\n        self.L.news.tell(line, short)\n        left =", "        left ="),
+    (PY, "cannot load: a console that loaded meanwhile does not read why", "            self.reason = self.links.news.up()\n", "            pass\n"),
     (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
     (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
     (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
@@ -2743,6 +2749,8 @@ def main():
                 mods = ["test_resend"]
             elif what.startswith("menu home:"):
                 mods = ["test_menu_home"]
+            elif what.startswith("cannot load:"):
+                mods = ["test_cannot_load"]
             elif what.startswith("stick delay:"):
                 mods = ["test_analog_delay"]
             elif what.startswith("older disc:"):

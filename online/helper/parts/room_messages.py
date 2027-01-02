@@ -73,6 +73,8 @@ class RoomMessages:
             err = self.rooms.mark_ready(r, p.hid, op == RQ_READY)
             if err:
                 self._refuse(p, rid, op, err)
+        elif op == RQ_CANNOT:
+            self.rooms.host_start.cannot_load(r, p.hid, a)
         elif r.playing and op in (RQ_TAKE, RQ_DETACH):
             self._refuse(p, rid, op, self.rooms.host_start.busy(r))
         elif op == RQ_TAKE:
