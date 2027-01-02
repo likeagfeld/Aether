@@ -41,6 +41,7 @@
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #ifdef HARNESS
 #define LS_MB     0x26001400        /* rig/lsharness.py's mailbox: the BIOS work's unused 0x06001000-0x06001BFF */
 #define LS_PADLOG
@@ -99,14 +100,6 @@ static void __attribute__((noinline)) per_point(unsigned long to)
         *(volatile unsigned long *)per_lit[i] = to;
 }
 
-static void disarm(void)
-{
-    S.armed = 0;
-    S.seats = 0;
-    per_point(SGL_PER);
-    *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&VBLANKS;
-}
-
 /* The session's table in place of SGL's: every seat a digital pad with nothing held. hook_vbl calls it as soon as
    2NDPROG.BIN is loaded, long before arm(): the game's first screens wait for a pad it knows in port 1 (0x0020B078,
    "CONNECT CONTROL PAD TO PORT 1") and refuse one it does not (0x002107D4, "UNSUPPORTED PERIPHERAL"), in loops with no
@@ -155,10 +148,7 @@ static void __attribute__((noinline)) step_with(ls_pad pad)
 {
     S.local = pad;
     ls_next();
-    if (S.seats)
-        take();
-    else
-        disarm();
+    take();
 }
 
 T2 static void step(void)
@@ -252,8 +242,6 @@ long hook_release(long a)
         if (in == 0x08D0)
             return 1;
         step();
-        if (!S.armed)
-            return 0;
     }
 }
 

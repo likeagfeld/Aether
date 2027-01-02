@@ -43,6 +43,8 @@ program. WHIP.BIN is the game's IP at 0x2000 bytes with a part of the hook behin
 - **The vblank's work is moved into the step** in a session: the pads' history of three, which the mashing is counted in, the
   sound sequencer, palettes, both field counts, and the frame work behind the flag 0x06056D13. Left in the vblank, one console
   could skip a frame's part or run it halfway.
+- **A late frame**: SGL sends the VDP2's registers at the vblank-in before the swap it plans, and swaps only if the frame is
+  ready. In a session's wait the hook holds them back (`next_in_step`), or the backdrop moves and fades before the polygons.
 - **Random numbers**: slRandom only, set from the room's value.
 - **The date** goes into every record and the save's sum: in a session it is always 1998-01-05.
 - **Leaving**: A+B+C with START is the game's own reset (0x06025228), off in a session. The game runs at the 352 clock; the
@@ -71,7 +73,7 @@ pad counts, so nobody plays alone there.
 
 - `WINTER_HEAT`, 0x8C8 bytes: options and records with a sum over them (0x0602637A). The online disc uses `WINTERHT_ON`, so the
   retail save is never touched. The host's is kept in memory for the whole session; only the host's console writes back. The boot
-  always writes the save. After a lost call a guest's save answers "saved" but is kept nowhere.
+  always writes the save.
 - **Nothing is locked.**
 
 ## Runs
@@ -80,6 +82,7 @@ pad counts, so nobody plays alone there.
 - Real Saturn and an emulated console, 2026-12-07: about 29,700 frames, no split.
 - Two emulated consoles, 2026-12-22: all eleven events, 69,786 steps. With a slower drive on either side, 2026-12-24: 8,000 steps
   equal.
+- Two emulated consoles with waits put in, 2027-01-02: 5,882 steps equal, also a new disc against the one before.
 - Four emulated consoles on modelled modem lines, 2026-11-28: 29,000 steps, no split.
 - A MiSTer, 2026-11-28: went black twice in a load between two heats, a few steps after players were changed. The emulated consoles
   never did, so the core is suspected.
@@ -88,3 +91,8 @@ pad counts, so nobody plays alone there.
 
 - Events 8 to 11 with four players.
 - Whether a real Saturn's reset alone brings the 320 clock back is not known; Sega's manual does not say.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the first event: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

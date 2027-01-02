@@ -36,6 +36,7 @@ typedef int (*load_fn)(const char *name, void *addr);
 #define LS_SEATS PLAYERS
 #define LS_MOVIE
 #define LS_PADW  2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_TX_MASKED
 #define LS_IO_INLINE
 #define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */

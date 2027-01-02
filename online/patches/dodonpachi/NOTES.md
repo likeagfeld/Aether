@@ -74,3 +74,8 @@ The game has no pad routine: 28 places read the library's records (0x06005954, 0
 
 - The vertical game online would need the same words at 01ABCDEF.BIN's addresses, and more room for the hook.
 - The later stages and the ending with a slower drive.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in stage 1: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

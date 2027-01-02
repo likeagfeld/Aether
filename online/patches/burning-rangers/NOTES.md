@@ -1228,8 +1228,7 @@ to one was found within this run. Gate open: the tests are source checks + mutat
   stages the host's BRANGERS_ON (`--save BRANGERS_ON:060FE000:740`). A session never reads or writes B_RANGERS__; the
   host's save at results goes to its BRANGERS_ON, a seat's backup RAM is never written; a host with no BRANGERS_ON
   starts a fresh save (first game Mission 1, above). The disc keeps its own save offline too.
-  After a lost call the shared save lasts to the reset, so a guest's
-  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file. Tests: test_br Save,
+  Tests: test_br Save,
   Retail (the hook build's 0.BIN differs from retail only in those 11 bytes); prove_fail SAVE_MUTATIONS.
   Rig (emulator tier, kitpc core, seat pair rl0/rl1, 3,652 runs: Mission 1, its end and results' save, MODE SELECT,
   VS MODE, the arena, a test hit, A+B+C+Start): the host (own 1) and seat (own 0) given BRANGERS_ON images and backup
@@ -2499,7 +2498,7 @@ HARNESS discs from the clean Redump image.
 ### Reading a silent Saturn in the helper's log (sbhelper, its own commit)
 
 The hook waits for a late bundle in lsnet's ls_wait, which sends a STALL packet for the run it waits on when it starts
-and every ~0.5 s after (16 x 0x2000 polls), and leaves at once when the carrier drops (S.seats = 0, offline play). A
+and every ~0.5 s after (16 x 0x2000 polls), and leaves at once when the carrier drops (A lost call, at the end). A
 BR console that waits is therefore never silent. It sends nothing during a load (no step) and VBlank-In runs the pad
 step (hook_parse) only when GBR+3 == 0 (0x060065D0), never during a load or a long wait: a keepalive from hook_parse
 would stop exactly there, so the hook has none (no LS_KEEPALIVE). The helper's lines, from the moment our Saturn is
@@ -2759,7 +2758,7 @@ at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Rel
 ls_lsr and ls_arm emptied the FIFO with no bound: a UART whose every register reads 0xFF (nothing answers on the
 cartridge bus) held the main loop there for good. Measured with this release hook on a rig with a 16550: every step
 stops at once, no STALL goes up, the combo does nothing. Now a drain ends after 64 reads, an LSR of 0xFF is no data, and
-120 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on, with the
+120 of them in a row are a lost call, as a dropped carrier is (rig, from run 1300 on, with the
 first bound, 8). A read in a wait is about 4 us, so 8 was a 30 us glitch (Rudger); 120 is under half a millisecond.
 Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built both ways). Home 544 -> 520 B free.
 
@@ -2819,3 +2818,8 @@ vs route: Mission 1, the results, the opening movie skipped by seat 1, MODE SELE
 3,583 compared runs differ between the seats. Two consoles, bundles lost on each in the intro (150 and 300): G.mfield goes
 on while the movie holds its run (the movie's own vblank runs the parser), each hold was asked for and over in 40-41
 fields. Not run: a Saturn.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in Mission 1: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

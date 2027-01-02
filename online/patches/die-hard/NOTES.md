@@ -63,3 +63,8 @@ None: the game never uses backup RAM, and nothing is locked.
 
 - The attract's streaming (0x0600A60A) follows each console's drive; no effect on the game was found.
 - A session with a Japanese or European console was not tried.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the second scene: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

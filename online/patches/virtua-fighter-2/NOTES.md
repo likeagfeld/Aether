@@ -86,3 +86,8 @@ replay code (0x0602BA4E) only draws and is as it was.
 - The copies of both fighters were not played on a real Saturn yet.
 - Arcade mode in a session: a game over leads to the title; the ending after a clear was not looked at.
 - The movie runs inside one step, so nothing is sent while it plays.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in a match: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

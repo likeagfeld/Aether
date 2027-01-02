@@ -72,3 +72,8 @@ and 2 are the first two such pads at each scene's start. In a session `hook_per`
 ## Open
 
 - Whole stages with a slower drive, and a very slow stream (the 180 tries).
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the practice stage: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).

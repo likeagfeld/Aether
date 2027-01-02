@@ -30,6 +30,7 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_READ2                    /* says LS_CAP_READ2: hook_idle reads the FIFO through slSynch's wait */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */

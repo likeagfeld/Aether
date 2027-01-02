@@ -16,7 +16,11 @@
 #define L(a) (*(volatile unsigned long *)(a))
 #define SGL_TABLE  0x0600FCA8                       /* SGL's Smpc_Peripheral: 30 records of 0x18 bytes */
 #define FPF        0x060FFC12                       /* SGL: fields per frame (gbr+18) */
+#define FIELDS_LEFT 0x060FFC13                      /* SGL: fields until the frame's swap (gbr+19) */
+#define SGL_HOLD   0x060FFC1B                       /* SGL: bit 0, a vblank-in sends no VDP2 registers (gbr+27) */
+#define SGL_MODE   0x060FFCB0                       /* SGL: 0x10, an interlaced picture (gbr+176) */
 #define SGL_IDLE   0x060FFFCC                       /* SGL: slSynch's idle callback (gbr+972) */
+#define TVSTAT     0x25F80004
 #define FRAME_FLAG 0x06056D13                       /* set by the main loop: the next vblank runs the frame's pad work */
 #define FIELDS     0x06061DC4                       /* +1 a field (the callback): the events' clock */
 #define FIELDS109  0x06061DD0                       /* +109 a field */
@@ -33,6 +37,7 @@
 
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
+#define LS_DROP_RESETS              /* a lost call goes back to the room */
 #define LS_RX_ATTR T2 __attribute__((noinline))
 #define LS_RUN_ATTR T2
 #define LS_PARTS
@@ -41,7 +46,9 @@
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md), so the 320 clock first, as Aether's launcher
    does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320). */
 #define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
+#ifndef HARNESS                     /* the rig's build has no room for it */
 #define LS_IGR_DIAG                 /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
+#endif
 #define LS_PROBE   B(0x26061E37)    /* the main menu's cursor (rig/lagbench.py); used by PROBE=1 builds only */
 #define LS_ACTIVE                   /* the one player competing plays its own pad at once (lsnet.h) */
 #define LS_TURN    turn()
@@ -70,6 +77,7 @@ static struct {
     unsigned short status[8];
     unsigned long idle;                                 /* SGL's idle callback before the session's */
     unsigned short bupcfg[6];                           /* this console's devices from BUP_Init, in a session */
+    unsigned char withheld;                             /* the last vblank-in sent no VDP2 registers */
 } G;
 
 #ifdef HARNESS
@@ -97,9 +105,6 @@ void hook_idle(void)
 }
 
 /* A pad record SGL keeps (active low) -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
-#ifdef HARNESS
-T2                                      /* the rig's mailbox takes the IP tail's end */
-#endif
 static unsigned short digital(const volatile struct per *p)
 {
     unsigned short v;
@@ -173,6 +178,17 @@ static void disarm(void)
 static void arm(void);
 void hook_idle(void);
 
+/* SGL sends a frame's VDP2 registers at the vblank-in before its swap, ready or not: a wait holds them back. If it ends
+   inside that vblank, the swap goes past the next one, by SGL's own count for a late frame (interlaced: two fields). */
+T2 static void next_in_step(void)
+{
+    B(SGL_HOLD) = 1;
+    ls_next();
+    B(SGL_HOLD) = 0;
+    if (G.withheld && !B(FIELDS_LEFT) && (W(TVSTAT) & 8))
+        B(FIELDS_LEFT) = (B(SGL_MODE) >> 4 & 1) + 1;
+}
+
 /* A session's input step, at every slSynch: the run's bundle becomes SGL's records, the per-field pad history and
    the field counts advance by the frame's fields, and the frame's work runs if the main loop flagged it. */
 T2 void synch_step(unsigned long caller, unsigned long sp)
@@ -190,7 +206,7 @@ T2 void synch_step(unsigned long caller, unsigned long sp)
     n = digital((const volatile struct per *)SGL_TABLE);
     S.local = (unsigned short)n | ((G.f_any & ~n & ~S.up_pad) & 0x0700);
     G.f_any = (unsigned short)n;
-    ls_next();
+    next_in_step();
     if (!S.seats) {
         disarm();
         return;
@@ -251,6 +267,7 @@ void hook_vbl(void)
 
     unsigned short n;
 
+    G.withheld = B(SGL_HOLD);
     if (S.armed) {
         n = digital(p);
         G.f_any |= n;

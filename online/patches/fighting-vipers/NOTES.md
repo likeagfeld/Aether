@@ -85,3 +85,8 @@ Left alone: a list of picture work both fill (0x06068EE8) and the sound queue's 
 
 - Not played in a session: arcade, team and training mode, replays, the ending.
 - The poster gallery's flags (+0x100 to +0x14D) are as on the retail disc.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS). Tried 2027-01-02 on two emulated consoles, the line cut in the second match: back in the
+room within 17 s, after the loads up to there had passed in step. The disc for this needs a new id (pins.json has the new source sum only).
