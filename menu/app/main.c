@@ -156,7 +156,6 @@ static void sd_gap(void)
 #define NL_SF     (*(volatile uint8_t *)0x20100063u)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
 #define NL_UART(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))   /* saturn-io's window 0x25895001, stride 4 */
-uint8_t om_cart_id;
 static uint8_t s_nl_kept;                           /* a call a game left up at boot: no intro (om_nl_kept_call) */
 static uint8_t s_warm;                              /* the launcher's warm return: no intro */
 static void netlink_on(void)
@@ -183,7 +182,7 @@ void ss_main(void)
         m[0] = 0;
         if (s_warm) om_back_take();
     }
-    om_cart_id = *(volatile uint8_t *)0x24FFFFFFu;             /* A-bus CS1: nothing of a modem's (CS2) or the CD block's */
+    om_online_keep.cart_id = *(volatile uint8_t *)0x24FFFFFFu;             /* A-bus CS1: nothing of a modem's (CS2) or the CD block's */
     snapshot_vdp1();
     netlink_on();
     if (om_back_to()) om_back_save();

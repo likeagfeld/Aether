@@ -56,11 +56,11 @@ typedef struct {
     uint8_t cwx;                            /* OM_ON_F_GO: the room's game boots with CWX (ONLINE.IDX), else JHL */
     uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch; at launch: the entry starting */
     uint8_t debug;
+    uint8_t cart_id;                        /* the cartridge's ID byte as the menu started (main.c) */
     char room_of[13];                       /* OM_ON_F_GO: the room's host ("": ours), for the way back's line */
     uint8_t relist;                         /* g_card.lib is another list now (no drive: the helper's games) */
 } om_on_keep;
 extern om_on_keep om_online_keep;
-extern uint8_t om_cart_id;                 /* main.c: the cartridge's ID byte as the menu started */
-#define OM_CART_RAM4 0x5Cu
+#define OM_CART_RAM4 0x5Cu                 /* cart_id with the 4 MB RAM cartridge */
 extern om_browse_fill_fn om_online_fill;   /* OM_ON_F_ROOM's list: ONLINE.BIN's, set before it raises the flag */
 #endif
