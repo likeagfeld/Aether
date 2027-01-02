@@ -90,6 +90,7 @@ static void left_room(om_onui *ui, uint8_t code)
 
 void om_onui_event(om_onui *ui, const om_lev *event)
 {
+    int away;
     switch (event->kind) {
     case OM_LE_STEP_OK: connect_step_done(ui, event->step); break;
     case OM_LE_STEP_FAIL: connect_step_failed(ui, event->step); break;
@@ -97,7 +98,10 @@ void om_onui_event(om_onui *ui, const om_lev *event)
     case OM_LE_INVITE: invited(ui, event->step, event->room); break;
     case OM_LE_LINK_LOST: om_sess_link_lost(&ui->sess); break;
     case OM_LE_INVITED: invite_sent(ui, event->step); break;
-    case OM_LE_ROOM: onui_follow_member(ui); break;
+    case OM_LE_ROOM:
+        onui_follow_member(ui);
+        if (ui->dl == OM_DL_NOT_BACK && !om_room_coming(&ui->room, &away)) ui->dl = OM_DL_NONE;    /* they are here */
+        break;
     case OM_LE_LEFT: left_room(ui, event->step); break;
     case OM_LE_REFUSED: refused(ui, event->step); break;
     case OM_LE_RECONNECTED: om_sess_connected(&ui->sess); break;

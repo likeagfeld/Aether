@@ -197,8 +197,25 @@ static void rotation(void)
     CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "CARL")]), 2);
 }
 
+static void coming(void)
+{   /* who is on the way back: players and watchers, not the invited, not those loading or gone */
+    static const uint8_t st[] = { OM_ST_READY, OM_ST_RETURNING, OM_ST_LOADING, OM_ST_RECONNECTING, OM_ST_OFFLINE };
+    om_room r;
+    int i, first;
+    om_room_init(&r, "ANNA", &(om_game_rules){ 8, 2, 1 }, 0);
+    CHECK_INT(om_room_coming(&r, &first), 0); CHECK_INT(first, -1);
+    for (i = 1; i < 5; i++) { char n[3] = { 'B', (char)('0' + i), 0 }; om_room_join(&r, n, i == 3); }
+    for (i = 0; i < 5; i++) r.m[i].st = st[i];
+    CHECK_INT(om_room_coming(&r, &first), 2); CHECK_INT(first, 1);
+    r.m[1].role = OM_RM_INVITED;
+    CHECK_INT(om_room_coming(&r, &first), 1); CHECK_INT(first, 3);
+    r.m[3].st = OM_ST_OFFLINE;                                     /* never came back: no longer waited for */
+    CHECK_INT(om_room_coming(&r, &first), 0);
+}
+
 int main(void)
 {
+    coming();
     seats_and_watchers();
     two_per_saturn();
     join_checks();

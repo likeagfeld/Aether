@@ -234,6 +234,26 @@ static void coming_back(void)
     s_silent = 0; s_held = 0; s_in_room = 0;
 }
 
+/* the game's default delay mode, one byte after the ping limit: kept beside the room's own; an older helper sends none */
+static void default_mode(void)
+{
+    uint32_t caps = s_caps;
+    reset("WARY");
+    s_caps |= SB_CAP_LINKS;
+    s_ready_tail = 1; s_ms = 0; s_in_room = 1; s_room_gen++;
+    go_online();
+    frames(120);
+    CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.room.dmode_def, 0xFF);
+    s_default = OM_DM_EDGE; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.room.dmode_def, OM_DM_EDGE);
+    s_default = 0xFF; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.dmode_def, 0xFF);
+    s_default = -1; s_ready_tail = 0; s_ms = -1; s_in_room = 0;
+    s_caps = caps;
+}
+
 /* a call left up is re-attached at the speed read for it, then at 14400: never faster, the second try with its own quiet
  * and marker; no second try once the call ended. A call we dialled that answers nothing is told to the dial (c) */
 static void reattach_divisor(void)
@@ -407,6 +427,7 @@ int main(void)
     prelaunch();
     reattach();
     coming_back();
+    default_mode();
     reattach_divisor();
     debug_mode();
     no_drive_hello();

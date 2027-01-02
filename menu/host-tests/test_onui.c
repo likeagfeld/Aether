@@ -929,8 +929,33 @@ static void remove_prompt(void)
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);
 }
 
+/* the host's Start while a player is on the way back: who is missing, the cursor on Wait; it goes when they are here */
+static void start_too_early(void)
+{
+    om_onui u;
+    om_onui_init(&u, "WARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM; u.is_host = 1;
+    om_room_init(&u.room, "WARY", &k_card[0].g, 0);
+    om_room_join(&u.room, "ORIN", 0);
+    u.room.m[1].st = OM_ST_RETURNING;
+    om_onui_press(&u, OM_PK_ST);
+    CHECK_INT(u.dl, OM_DL_NOT_BACK); CHECK_INT(u.dl_sel, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A);                                    /* Wait */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_ST); om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_ST);
+    ev(&u, OM_LE_ROOM, 0); CHECK_INT(u.dl, OM_DL_NOT_BACK);
+    u.room.m[1].st = OM_ST_NOT_READY;
+    ev(&u, OM_LE_ROOM, 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    u.room.m[1].st = OM_ST_RECONNECTING;
+    om_onui_press(&u, OM_PK_ST); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* Start anyway */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_START);
+}
+
 int main(void)
 {
+    start_too_early();
     remove_prompt();
     refusal_words();
     invite_toast();

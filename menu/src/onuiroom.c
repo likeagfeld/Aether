@@ -218,18 +218,23 @@ static void press_wait_button(om_onui *ui)
     ui->sel = OM_RROW_WAIT;
 }
 
+void onui_start_game(om_onui *ui)
+{
+    om_room_start(&ui->room, ui->me);
+    onui_ask_link(ui, OM_LA_START, 0, 0);
+}
+
 static void press_host_keys(om_onui *ui, uint16_t keys)
 {
+    int away;
     if (keys & OM_PK_Y) {                               /* Change game, and Pick game */
         ui->act_seat = ui->sel;
         open_games(ui);
     } else if (keys & OM_PK_X) onui_go_to(ui, OM_SC_PLAYERS, 0);
     else if (!(keys & OM_PK_ST)) return;
     else if (ui->nogame) onui_notice(ui, "Pick a game first");
-    else {
-        om_room_start(&ui->room, ui->me);
-        onui_ask_link(ui, OM_LA_START, 0, 0);
-    }
+    else if (om_room_coming(&ui->room, &away)) onui_open_dialog(ui, OM_DL_NOT_BACK, "", "");
+    else onui_start_game(ui);
 }
 
 void onui_press_room(om_onui *ui, uint16_t keys)

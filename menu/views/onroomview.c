@@ -81,6 +81,14 @@ static int seat_conn(const om_member *who, int x1, int base, int narrow, int sel
     return w;
 }
 
+static const char *on_the_way(const om_member *who)
+{   /* a player who is not here, in words (NULL: here, or in the game) */
+    return who->st == OM_ST_RETURNING ? "Coming back" : who->st == OM_ST_RECONNECTING ? "Reconnecting" :
+           who->st == OM_ST_LOADING ? "Loading" : 0;
+}
+
+#define TURN 90u                                        /* a narrow cell has room for the name or the words: in turns */
+
 static int member_in_seat(const om_room *room, int seat)
 {
     int i, member = -1;
@@ -96,6 +104,7 @@ static void seat_cell(const om_onui *ui, int seat, int x0, int y0, int x1, int y
     const om_room *room = &ui->room;
     int member = member_in_seat(room, seat), narrow = x1 - x0 < 120, middle = (y0 + y1) / 2, conn_w = 0, dot_x1;
     const om_member *who = member < 0 ? 0 : &room->m[member];
+    const char *words = who ? on_the_way(who) : 0;
     uint16_t paper, ink = g_colour[C_TEXT], dot;
     char text[24];
     if (selected) paper = on_cursor_bar(x0, y0, x1, y1);
@@ -103,9 +112,14 @@ static void seat_cell(const om_onui *ui, int seat, int x0, int y0, int x1, int y
         paper = om_ui_mix(on_backdrop(x0 + 30, y0 + 4), g_colour[C_ACCENT2], who ? 34 : 10);
         on_rect(x0, y0, x1, y1, paper, Z_ON_DECO);
     }
-    on_cat(on_cat(om_od_num(on_cat(text, "P"), (uint32_t)seat), seat < 10 ? "  " : " "), who ? who->name : "Open");
-    if (who) conn_w = seat_conn(who, x1, middle + 5, narrow, selected, paper);
-    if (narrow && conn_w) {
+    on_cat(on_cat(om_od_num(on_cat(text, "P"), (uint32_t)seat), seat < 10 ? "  " : " "),
+           !who ? "Open" : words && narrow && g_on_frame / TURN % 2u ? words : who->name);
+    if (words) conn_w = narrow ? 0 : on_text_w(words) + 2 - PING_COLUMN_W;
+    else if (who) conn_w = seat_conn(who, x1, middle + 5, narrow, selected, paper);
+    if (words && narrow) {
+        dot_x1 = x1 - 3;
+        g_text_max_w = (int16_t)(dot_x1 - x0 - 8);
+    } else if (narrow && conn_w) {
         dot_x1 = x1 - 1 - conn_w;
         g_text_max_w = (int16_t)(dot_x1 - x0 - 6);
     } else {
@@ -114,13 +128,20 @@ static void seat_cell(const om_onui *ui, int seat, int x0, int y0, int x1, int y
     }
     if (!who) ink = g_colour[C_DIM];
     else if (!selected && !strcmp(who->name, ui->me)) ink = g_colour[C_PALE];
+    else if (words && !selected && narrow && g_on_frame / TURN % 2u) ink = g_colour[C_DIM];
     on_pen(ink, paper);
     g_text_scroll = (uint8_t)selected;
     on_text(SLOT_MEDIUM, text, x0 + (narrow ? 3 : 4), middle + 5);
     if (!who) return;
+    if (words && !narrow) {
+        on_pen(selected ? g_colour[C_TEXT] : g_colour[C_DIM], paper);
+        g_text_align = TEXT_RIGHT;
+        on_text(SLOT_MEDIUM, words, x1 - 4, middle + 5);
+        return;
+    }
     dot = seat_colour(room, member);
     if (dot) on_rect(dot_x1 - 3, middle - 2, dot_x1, middle + 1, dot, Z_ON_TEXT);
-    if (!narrow || !conn_w)                             /* dim is lost on the bar */
+    if (!words && (!narrow || !conn_w))                 /* dim is lost on the bar */
         on_ping_column(x1, y0, y1, who->ping, selected ? g_colour[C_TEXT] : g_colour[C_DIM], paper);
 }
 
@@ -242,7 +263,14 @@ static void groups_captions(const group_window win[GROUPS])
 
 /* the room's settings, the host's to change (onui.h OM_RROW_*), everyone's to read: option rows in the head's right
  * column, the caption left and the value right as Aether's other option rows */
-static void room_setting(const om_onui *ui, uint8_t row, const char *name, const char *value, int y)
+static void default_mark(int x, int y)
+{   /* a 5 x 5 diamond: this value is the game's default */
+    on_rect(x + 2, y, x + 2, y + 4, g_colour[C_ACCENT2], Z_ON_TEXT);
+    on_rect(x + 1, y + 1, x + 3, y + 3, g_colour[C_ACCENT2], Z_ON_TEXT);
+    on_rect(x, y + 2, x + 4, y + 2, g_colour[C_ACCENT2], Z_ON_TEXT);
+}
+
+static void room_setting(const om_onui *ui, uint8_t row, const char *name, const char *value, int y, int is_default)
 {
     uint16_t fill;
     int selected = ui->is_host && ui->sel == row;
@@ -256,6 +284,7 @@ static void room_setting(const om_onui *ui, uint8_t row, const char *name, const
     on_pen(g_colour[C_TEXT], fill);
     g_text_align = TEXT_RIGHT;
     on_text(SLOT_SMALL, value, 304, y + 8);
+    if (is_default) default_mark(304 - on_text_w(value) - 9, y + 3);
 }
 
 static void wait_button(const om_onui *ui)
@@ -292,22 +321,33 @@ static void settings_column(const om_onui *ui)
 {
     char limit[10];
     if (ui->room.ping_max) on_cat(om_od_num(limit, ui->room.ping_max), " ms");
-    room_setting(ui, OM_RROW_PRIV, "ROOM", ui->room.priv ? "Private" : "Public", 65);
-    room_setting(ui, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(ui->room.dmode), 76);
-    room_setting(ui, OM_RROW_PING, "PING LIMIT", ui->room.ping_max ? limit : "Off", 87);
+    room_setting(ui, OM_RROW_PRIV, "ROOM", ui->room.priv ? "Private" : "Public", 65, 0);
+    room_setting(ui, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(ui->room.dmode), 76, ui->room.dmode == ui->room.dmode_def);
+    room_setting(ui, OM_RROW_PING, "PING LIMIT", ui->room.ping_max ? limit : "Off", 87, 0);
 }
 
 #define PICK_SEAT "Pick a seat for "
 
+static const char *waiting_for(const om_room *room, char text[56])
+{   /* NULL: everyone is here */
+    int first, n = om_room_coming(room, &first);
+    char *end;
+    if (!n) return 0;
+    end = on_cat(on_cat(text, "Waiting for "), room->m[first].name);
+    if (n > 1) on_cat(om_od_num(on_cat(end, " and "), (uint32_t)n - 1u), " more");
+    else on_cat(end, room->m[first].st == OM_ST_RETURNING ? " to come back" : " to reconnect");
+    return text;
+}
+
 static void notice_line(const om_onui *ui)
 {   /* the host moving a player: pick a seat for them; else the room's news while it is fresh; else our own place */
-    char text[32];
+    char text[56];
     _Static_assert(sizeof text >= sizeof PICK_SEAT + OM_NAME_MAX, "the longest name does not fit its line");
     const char *notice = ui->news;
     if (ui->mv) {
         on_cat_max(on_cat(text, PICK_SEAT), ui->room.m[ui->mv - 1].name, OM_NAME_MAX);
         notice = text;
-    } else if (!ui->news_n || !ui->news) {
+    } else if ((!ui->news_n || !ui->news) && !(notice = waiting_for(&ui->room, text))) {
         own_place_chip(ui);
         return;
     }

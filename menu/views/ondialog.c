@@ -181,6 +181,18 @@ static void remove_words(message *m, const om_onui *ui, const om_odlobby *lobby)
     buttons_set(m, "Remove", "Cancel");
 }
 
+static void not_back_words(message *m, const om_onui *ui)
+{   /* Start while someone is still on the way back */
+    int first, n = om_room_coming(&ui->room, &first);
+    if (n) on_cat(on_cat(m->text, ui->room.m[first].name), " isn't back yet");
+    m->title = n ? m->text : "";
+    if (n > 1) {
+        on_cat(om_od_num(m->text2, (uint32_t)n - 1u), " more on the way");
+        m->line = m->text2;
+    }
+    buttons_set(m, "Start anyway", "Wait");
+}
+
 static void link_test_words(message *m, const om_onui *ui, const om_odlobby *lobby)
 {
     char *end;
@@ -222,6 +234,7 @@ static void message_words(message *m, const om_onui *ui, const om_odlobby *lobby
         buttons_set(m, "Rejoin", "Leave it");
         break;
     case OM_DL_REMOVE: remove_words(m, ui, lobby); break;
+    case OM_DL_NOT_BACK: not_back_words(m, ui); break;
     case OM_DL_CONNTEST: link_test_words(m, ui, lobby); break;
     case OM_DL_UPDATE:
         buttons_set(m, ui->dl_line, "Later");
