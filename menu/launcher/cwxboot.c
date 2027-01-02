@@ -53,6 +53,8 @@ static int read_file(const om_cwx_plan *p)
         if ((c = om_cd_stream_count()) < 0)
             return (int)c;
         if (c == 0) {
+            if (om_cd_changed())
+                return OM_CD_E_CHANGED;
             if (++stall > STALL_VBL)
                 return OM_CD_E_SECTORS;
             om_txt_wait_vblank();

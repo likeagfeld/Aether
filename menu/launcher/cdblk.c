@@ -100,6 +100,10 @@ int om_cd_init_for_boot(int rc_out[4])
     return om_cd_reset(rc_out);
 }
 
+static uint8_t s_watch;
+void om_cd_watch(int on) { s_watch = (uint8_t)on; }
+int om_cd_changed(void) { return s_watch && ((CD_HIRQ & CDC_HIRQ_DCHG) || om_cd_present() == 0); }
+
 static int auth_once(uint16_t *status)
 {
     uint32_t i;
@@ -117,6 +121,7 @@ static int auth_once(uint16_t *status)
         if (*status == 4) return 0;                      /* a Saturn disc */
         if (*status) return OM_CD_E_AUTHTYPE;            /* another type: a stale sector (held buffers after a game):
                                                           * never boot on it */
+        if (om_cd_changed()) return OM_CD_E_CHANGED;
         om_txt_wait_vblank();                            /* 0: not yet */
     }
     return OM_CD_E_AUTH;
@@ -129,7 +134,7 @@ int om_cd_auth(uint16_t *status)
     int rc = 0, t, reset_rc[4];
     for (t = 0; t < OM_CD_AUTH_TRIES; t++) {
         if (t) om_cd_reset(reset_rc);                    /* the held buffers cleared before AUTH again */
-        if ((rc = auth_once(status)) == 0 || rc == OM_CD_E_AUTH)
+        if ((rc = auth_once(status)) == 0 || rc == OM_CD_E_AUTH || rc == OM_CD_E_CHANGED)
             break;
     }
     return rc;
@@ -241,6 +246,7 @@ int om_cd_read(uint8_t *dst, int32_t fad, int32_t n)
 #ifdef OM_CD_DIAG
         if (c > s_diag.cnt_max) s_diag.cnt_max = c;
 #endif
+        if (om_cd_changed()) return OM_CD_E_CHANGED;
         if (t > FRAMES) {
 #ifdef OM_CD_DIAG
             CdcStat st;

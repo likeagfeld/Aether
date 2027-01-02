@@ -216,6 +216,7 @@ const char *om_boot_strerror(int rc)
    case OM_CD_E_BOOTWAIT: return "BIOS boot still busy after 30 s";
    case OM_CD_E_CDC: return "CD block command failed";
    case OM_CD_E_AUTHTYPE: return "CD auth: not a Saturn disc (stale)";
+   case OM_CD_E_CHANGED: return "The disc was changed during the boot";
    case OM_CD_E_EHST: return "CD put: EHST never set";
    case OM_CD_E_CMOK: case OM_CD_E_WAIT: return "CD block did not answer";
    default: return "Unknown error";

@@ -98,8 +98,13 @@ int om_return(const om_return_ops *o)
 
 int om_ret_boot(const om_ret_boot_ops *o)
 {
-    (void)o->warm();                          /* any failure: the BIOS boot shows its own */
-    o->cd_stop();
+    int t;
+    for (t = 0; t < OM_RET_WARM_TRIES; t++) {
+        (void)o->warm();                      /* any failure: the BIOS boot shows its own */
+        o->cd_stop();
+        if (!o->disc_back())
+            break;
+    }
     return o->bios();
 }
 

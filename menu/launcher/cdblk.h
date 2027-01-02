@@ -9,6 +9,7 @@
 #define OM_CD_E_BOOTWAIT -44   /* BIOS loadcd_boot kept answering 1 (busy) past its cap (jhboot.c) */
 #define OM_CD_E_EHST     -45
 #define OM_CD_E_CDC      -46
+#define OM_CD_E_CHANGED  -48   /* the disc was taken out while it was waited for (om_cd_watch) */
 #define OM_CD_E_AUTHTYPE -47   /* GET_AUTH ended on a disc type other than 4 (a Saturn disc): a stale sector (cdblk.c) */
 int om_cd_reset(int rc_out[4]);         /* AbortFile, DataEnd, ResetSelector, SetSctLen 2048 (rc of each) */
 int om_cd_init_for_boot(int rc_out[4]); /* om_cd_reset + the BIOS work words jhboot needs: launcher only */
@@ -35,4 +36,7 @@ typedef struct {
 const om_cd_diag *om_cd_last_diag(void);
 int om_cd_put(const uint8_t *src, int32_t n);
 int om_cd_present(void);
+/* on: a wait for the disc ends with OM_CD_E_CHANGED, not after its 10 s, once that disc has been taken out */
+void om_cd_watch(int on);
+int om_cd_changed(void);                 /* watched, and since the last AUTH the drive was open, or is without a disc */
 #endif

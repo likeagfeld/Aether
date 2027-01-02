@@ -76,6 +76,7 @@ void fk_reset(long ehst_latency, long arrive_every);  /* EHST rises this many ti
 void fk_add_sectors(int32_t n);                       /* sectors land in partition 0 now */
 int32_t fk_sectors(void);                             /* sectors waiting in partition 0 */
 long fk_ticks(void);
+void fk_open_at(long tick);                            /* the drive is opened then: HIRQ DCHG, and the play ends */
 extern int fk_cmdbusy;                                      /* LIBCD CMDBUSY refusals so far */
 /* device authentication (cdblk.c's raw commands): 0xE000 answers CMOK and EFLS; each 0xE100 answers CMOK with the
  * script's next status in CR2 (its last one repeated; no script: 4, the type a Satiator gives a disc image) */

@@ -133,6 +133,42 @@ static void auth_retry(void)
     fk_reset(0, 0);
 }
 
+/* The game's disc leaves while the menu's is waited for: the drive opens under AUTH or under the read. Watched, the wait
+ * ends then; not watched (a game's launch) it lasts its 10 s. */
+static void opened_under_it(void)
+{
+    static const uint16_t never[] = { 0 };
+    uint16_t st;
+    fk_reset(0, 0);
+    fk_auth_script(never, 1);
+    fk_open_at(5000);
+    om_cd_watch(1);
+    s_vbl = 0;
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_CHANGED);
+    CHECK(s_vbl <= 11);
+    CHECK_INT(fk_auth_starts(), 1);
+    CHECK_INT(om_cd_changed(), 1);
+
+    fk_reset(0, 1000);
+    CHECK_INT(om_cd_auth(&st), 0);                             /* the swap's own DCHG is no change */
+    CHECK_INT(om_cd_changed(), 0);
+    CHECK_INT(om_cd_read(buf, 150, 4), 0);
+    CHECK_INT(om_cd_changed(), 0);
+    fk_open_at(fk_ticks() + 2500);
+    s_vbl = 0;
+    CHECK_INT(om_cd_read(buf, 150, 16), OM_CD_E_CHANGED);
+    CHECK(s_vbl <= 6);
+
+    om_cd_watch(0);
+    CHECK_INT(om_cd_changed(), 0);
+    fk_reset(0, 1000);
+    CHECK_INT(om_cd_auth(&st), 0);
+    fk_open_at(fk_ticks() + 2500);
+    s_vbl = 0;
+    CHECK_INT(om_cd_read(buf, 150, 16), OM_CD_E_SECTORS);
+    CHECK(s_vbl >= 600);
+}
+
 int main(void)
 {
     int32_t err = 0;
@@ -140,6 +176,7 @@ int main(void)
     auth_type();
     auth_retry();
     auth_late();
+    opened_under_it();
 
     /* Mednafen-like: EHST rises with DataEnd. Back-to-back takes work -- why the emulator passed. */
     CHECK_INT(two_takes(0, &err), 0);
