@@ -43,7 +43,7 @@ STARTS = {"battle-garegga": 0x06005C28, "cho-aniki": 0x06010000, "cotton-boomera
           "fighting-vipers": 0x060FFC00, "megamix": 0x060FFC00, "virtua-fighter-2": 0x060FFC00, "fire-pro-s": 0x060FFC00, "guardian-force": 0x06012BD4,
           "keriotosse": 0x0600BC20, "legend-of-oasis": 0x060F7D34, "manx-tt": 0x0601209C, "radiant-silvergun": 0x06015C7C,
           "three-dirty-dwarves": 0x06004000, "virtual-on": 0x06100000, "warcraft-ii": 0x060653C0, "winter-heat": 0x06012834, "bomberman": 0x060BCBC0,
-          "sega-rally": 0x0604FD5C}
+          "sega-rally": 0x0604FD5C, "xmen-vs-street-fighter": 0x06008000}
 FAR = 0x1000
 # Nobody has measured these yet: a name leaves the list for one of the two above, never without a play
 UNKNOWN = {"burning-rangers", "street-fighter-alpha", "street-racer", "virtua-racing", "puzzle-fighter", "sexy-parodius", "salamander", "batsugun",

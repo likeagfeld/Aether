@@ -22,6 +22,7 @@ SAVE_NAME = 0x060096C8
 GAME_FILE, GAME_DIR, INFO_DIR, IP_FILE = "0", "XVSF", "XVSFINFO", "XVSFIP.BIN"
 GAME_ID, TITLE = 0x00585653, "XMEN VS STREET FIGHTER"
 IP_SIZE, IP_SIZE_FIELD, IP_STOCK = 0x2000, 0xE0, 0x1800
+IP_STACK, STACK_STOCK, STACK_TOP = 0xEAC, 0x06001800, 0x06008000     # the boot program's, off the adapter's module; hook.c STACK_TOP
 IP_LAST, IP_JUMP_LIT = 0xEA4, 0xEB0             # mov.l @(20,r0),r0; jmp @r0, r0 = the literal: through the program's +0x14
 
 
@@ -42,10 +43,12 @@ def main():
     exe[at:at + len(tail)] = tail
     exe += text2
     sysip = disc.ip(IP_SIZE)
-    if u32(sysip, IP_LAST) != 0x5005402B or u32(sysip, IP_JUMP_LIT) != EXE_BASE or u32(sysip, IP_FIRST_READ) != EXE_BASE:
+    if u32(sysip, IP_LAST) != 0x5005402B or u32(sysip, IP_JUMP_LIT) != EXE_BASE or \
+            u32(sysip, IP_FIRST_READ) != EXE_BASE or u32(sysip, IP_STACK) != STACK_STOCK:
         raise SystemExit("the IP's first read or jump is not where this patch was written for")
     ip = bytearray(sysip[:IP_STOCK]).ljust(IP_SIZE, b"\0")
     put32(ip, IP_SIZE_FIELD, IP_SIZE)
+    put32(ip, IP_STACK, STACK_TOP)
     rewrite_file(disc.t1, rec, exe)             # still its 24 sectors
     disc.cut()
     if a.plain:

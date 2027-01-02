@@ -134,6 +134,9 @@ GAMES = {
     # it counts lines with the H-BLANK interrupt for the light of a dark floor, and keeps V-BLANK-OUT shut: its visits come at the end of its pass, at
     # the main program's level, and that interrupt gets in
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 159, 8, dense=1, waits=1, after=(0x060073C8, "in"), ends=1),
+    # its step runs in V-BLANK-OUT, which comes in the middle of a visit, and other interrupts are open under it. Every console has the 4 MB
+    # RAM cartridge in the slot
+    "xmen-vs-street-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, lets=1, inside=1),
     # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
     "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
     # until 38 in the next two: 240 lines, and the game's V-BLANK-IN routine lasts to line 249 and 252: a whole frame is not over at line 24
