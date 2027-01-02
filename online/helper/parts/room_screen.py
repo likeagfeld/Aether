@@ -161,7 +161,11 @@ class RoomScreen:
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
-        return tail + bytes([r.ping_max // 10]) if self.L.links_client else tail       # then the ping limit
+        if not self.L.links_client:
+            return tail
+        # then the ping limit, and the game's default delay choice (DM_*, 0xFF: none)
+        default = self.rooms.game_settings.default_mode(r)
+        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default])
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""

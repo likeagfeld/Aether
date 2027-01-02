@@ -231,7 +231,7 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
+    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m] + (m === r.delay_default ? " (default)" : ""), {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;

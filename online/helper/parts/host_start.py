@@ -46,8 +46,14 @@ class HostStart:
             return E_NOBODY, 0      # a host alone waits for someone
         me = self.L.hid
         lshost = me if me in players or me in watchers else players[0]
+        why = ""                        # why Per player, the game's default, cannot run
         if kind == K_LOCKSTEP and r.dmode == DM_EDGE:
             old = [h for h in players + watchers if h in self.L.peers and self.L.peers[h].ver < PER_PLAYER_VERSION]
+            apart = None if old else self.rooms.who_plays.apart(players + watchers, lshost)
+            if self.rooms.game_settings.may_fall_back(r):
+                why = "%s needs an update" % self.rooms.name_of(old[0], r) if old else \
+                    self.rooms.who_plays.apart_line(r, apart, lshost)[0] if apart else ""
+                old = apart = None
             if old:
                 names = [self.rooms.name_of(h, r) for h in old]
                 self.rooms.refusal = "%s DreamPi or PC %s too old for Per player: update %s, or pick another delay " \
@@ -57,7 +63,6 @@ class HostStart:
                 self.L.news.tell(self.rooms.refusal, r.news[1])
                 self.rooms.changed(r, "the start is refused: " + self.rooms.refusal)
                 return E_OLD_HELPER, 0
-            apart = self.rooms.who_plays.apart(players + watchers, lshost)
             if apart:
                 line, short, old = self.rooms.who_plays.apart_line(r, apart, lshost)
                 self.rooms.refusal = "%s: %swait a few seconds, or pick another delay choice" % (
@@ -72,6 +77,8 @@ class HostStart:
             self.rooms.changed(r, "the start counts down %.0f s" % START_COUNT_S)
             return 0, len(players)
         r.count_end = None
+        if why:
+            self.rooms.game_settings.fall_back(r, why)
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=lshost,

@@ -480,6 +480,7 @@ LS_SLOW_SAMPLES = 3         # round trips in a row past LS_SLOW_RTT before a lin
 LS_FAST_SAMPLES = 5         # ... and in a row under LS_FAST_RTT before it counts as fast again
 DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input delay mode (the lockstep host acts on it)
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
+DELAY_WORDS = ("Adaptive", "Fixed", "At breaks", "Per player")     # as the Saturn shows them
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
@@ -656,6 +657,9 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
+# the delay choice a room starts a game with; every other game: Adaptive. Winter Heat and DecAthlete need that one for the
+# player whose turn it is (OwnTurn), WarCraft II's pads are its own protocol
+ROOM_DEFAULT_DELAY = {"SEGA RALLY CHAMP. PLUS": DM_EDGE}
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
 ROOM_GAME_MEMBERS = {"WARCRAFT II": 12}     # its pads are 12 bytes: a small helper has no memory for more of them
@@ -2426,6 +2430,7 @@ class KnownPeers:
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
         self.was_in_room = None         # when the file last said we were in a room (wall clock)
         self.next_save = links.clock() + SAVE_S
+        self.room_settings = {}         # as a host: title -> what our player chose there (GameSettings)
         self.unsaved = False            # the file waits for the end of a game (save_later)
 
     def load(self):
@@ -2449,6 +2454,7 @@ class KnownPeers:
             dead = d.get("house_lan")
             if isinstance(dead, dict) and isinstance(dead.get("ip"), str) and type(dead.get("t")) in (int, float):
                 self.L.household.dead = (dead["ip"], float(dead["t"]))
+            self.room_settings = GameSettings.load(d.get("room_settings"))
             room = d.get("room")
             if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
                 self.was_in_room = float(room["t"])
@@ -2491,6 +2497,8 @@ class KnownPeers:
             in_room = getattr(self.L, "rooms", None) is not None and self.L.rooms.room() is not None
         if in_room:
             d["room"] = {"t": self.L.wall()}
+        if self.room_settings:
+            d["room_settings"] = GameSettings.saved(self.room_settings)
         if self.L.household.choice != "auto":
             d["house"], d["house_ip"] = self.L.household.choice, self.L.household.ip()
         if self.L.household.dead:
@@ -10222,6 +10230,8 @@ class Room:
         self.game, self.title = 0, ""
         self.game_t = -1e9              # host: when it was picked
         self.dmode = DM_ADAPTIVE
+        self.early = {}                 # host: settings chosen while there was no game: the first one picked gets them
+        self.instead = None             # host: the delay choice this game could not use (GameSettings)
         self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
         self.seats = [None] * ROOM_SEATS_MAX
         self.members = []               # join order: the first one after the host becomes host when it leaves
@@ -10940,8 +10950,14 @@ class HostStart:
             return E_NOBODY, 0      # a host alone waits for someone
         me = self.L.hid
         lshost = me if me in players or me in watchers else players[0]
+        why = ""                        # why Per player, the game's default, cannot run
         if kind == K_LOCKSTEP and r.dmode == DM_EDGE:
             old = [h for h in players + watchers if h in self.L.peers and self.L.peers[h].ver < PER_PLAYER_VERSION]
+            apart = None if old else self.rooms.who_plays.apart(players + watchers, lshost)
+            if self.rooms.game_settings.may_fall_back(r):
+                why = "%s needs an update" % self.rooms.name_of(old[0], r) if old else \
+                    self.rooms.who_plays.apart_line(r, apart, lshost)[0] if apart else ""
+                old = apart = None
             if old:
                 names = [self.rooms.name_of(h, r) for h in old]
                 self.rooms.refusal = "%s DreamPi or PC %s too old for Per player: update %s, or pick another delay " \
@@ -10951,7 +10967,6 @@ class HostStart:
                 self.L.news.tell(self.rooms.refusal, r.news[1])
                 self.rooms.changed(r, "the start is refused: " + self.rooms.refusal)
                 return E_OLD_HELPER, 0
-            apart = self.rooms.who_plays.apart(players + watchers, lshost)
             if apart:
                 line, short, old = self.rooms.who_plays.apart_line(r, apart, lshost)
                 self.rooms.refusal = "%s: %swait a few seconds, or pick another delay choice" % (
@@ -10966,6 +10981,8 @@ class HostStart:
             self.rooms.changed(r, "the start counts down %.0f s" % START_COUNT_S)
             return 0, len(players)
         r.count_end = None
+        if why:
+            self.rooms.game_settings.fall_back(r, why)
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=lshost,
@@ -12011,7 +12028,11 @@ class RoomScreen:
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
-        return tail + bytes([r.ping_max // 10]) if self.L.links_client else tail       # then the ping limit
+        if not self.L.links_client:
+            return tail
+        # then the ping limit, and the game's default delay choice (DM_*, 0xFF: none)
+        default = self.rooms.game_settings.default_mode(r)
+        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default])
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
@@ -12086,7 +12107,7 @@ class RoomUpkeep:
         if r.rid not in self.rooms.by_id:
             return
         r.invites = [h for h in r.invites if self.rooms.linked(h)]
-        if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r):
+        if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r) | self.rooms.game_settings.restore(r):
             self.rooms.changed(r)
         over = r.count_end is not None and now >= r.count_end and not self.rooms.host_start.host_left(r)
         if over:
@@ -12219,6 +12240,95 @@ class RoomUpkeep:
                          "Helper restarted: join the room again")
 
 
+class GameSettings:
+    """A room's Delay and Ping limit, by its game: what its host last chose there, else the game's default. Kept in the host's
+    own state file by the game's title, so a new disc of it finds them."""
+
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
+
+    @staticmethod
+    def _key(r):
+        g = _room_game(r.title, r.game)
+        return g[0] if g else "%08X" % r.game
+
+    @staticmethod
+    def default_mode(r):
+        """The game's default delay choice; None: no game, or one without delay choices (a relay game)."""
+        g = _room_game(r.title, r.game) if r.game else None
+        return ROOM_DEFAULT_DELAY.get(g[0], DM_ADAPTIVE) if g and g[2] == K_LOCKSTEP else None
+
+    def picked(self, r):
+        """Host: the room has another game. The line that says what changed with it, or ""."""
+        if not r.game:
+            return ""
+        was, default = (r.dmode, r.ping_max), self.default_mode(r)
+        early, r.early = r.early, {}
+        for what, value in early.items():
+            self._keep(r, what, value)
+        mine = self.L.known.room_settings.get(self._key(r), {})
+        r.instead = None
+        r.dmode = mine.get("delay", DM_ADAPTIVE if default is None else default)
+        r.ping_max = mine.get("ping", 0)
+        delay = DELAY_WORDS[r.dmode] if r.dmode != was[0] and default is not None else ""
+        ping = "" if r.ping_max == was[1] else "ping limit %d ms" % r.ping_max if r.ping_max else "no ping limit"
+        if delay and ping:
+            return "Delay %s, %s" % (delay, ping)
+        return "%s for this game: %s" % (("Delay", delay) if delay else ("Ping limit", ping[11:] or "off")) if delay or ping else ""
+
+    def chose(self, r, what, value):
+        """Host: our player chose the room's delay or ping limit."""
+        if not r.game:
+            r.early[what] = value
+            return
+        self._keep(r, what, value)
+        self.L.known.save_later()
+        default = self.default_mode(r)
+        if what == "delay" and default is not None:
+            self.L.news.tell("Default here: " + DELAY_WORDS[default])
+
+    def _keep(self, r, what, value):
+        """A choice that is the default is not kept: a default that changes later is then theirs too."""
+        kept = self.L.known.room_settings
+        mine = kept.setdefault(self._key(r), {})
+        mine.pop(what, None)
+        if value != (self.default_mode(r) if what == "delay" else 0):
+            mine[what] = value
+        if not mine:
+            del kept[self._key(r)]
+
+    def may_fall_back(self, r):
+        """Per player is this game's default, not a choice: where it cannot run, the game runs in Adaptive."""
+        return r.dmode == DM_EDGE == self.default_mode(r)
+
+    def fall_back(self, r, why):
+        r.instead, r.dmode = r.dmode, DM_ADAPTIVE
+        self.rooms.say(r, "This game runs in Adaptive", me_too=False)
+        self.L.news.tell("This game runs in Adaptive: " + why, "This game runs in Adaptive")
+
+    def restore(self, r):
+        """Host, between games: the delay choice a start could not use is back. True when it was."""
+        if r.instead is None or r.phase != PH_IDLE:
+            return False
+        r.dmode, r.instead = r.instead, None
+        return True
+
+    @staticmethod
+    def load(saved):
+        """What the state file holds, as far as it makes sense: {title: {"delay": DM_*, "ping": ms}}."""
+        out = {}
+        for title, v in saved.items() if isinstance(saved, dict) else ():
+            v = v if isinstance(v, dict) else {}
+            mine = {"delay": DELAY_MODES.index(v["delay"])} if v.get("delay") in DELAY_MODES else {}
+            if v.get("ping") in PING_LIMITS[1:]:
+                mine["ping"] = v["ping"]
+            if mine:
+                out[title] = mine
+        return out
+
+    @staticmethod
+    def saved(settings):
+        return {t: dict(v, delay=DELAY_MODES[v["delay"]]) if "delay" in v else v for t, v in settings.items()}
 class Rooms:
     """The rooms this helper knows, the one its player is in, and what the player does with them: the Saturn's ROOM_DO and
     the page call the same methods, which return (error, arg). Everything else of a room is in one of the parts."""
@@ -12230,6 +12340,7 @@ class Rooms:
         self.host_start = HostStart(self)
         self.start_loading = StartLoading(self)
         self.our_start = OurStart(self)
+        self.game_settings = GameSettings(self)
         self.live_ports = LivePorts(self)
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
@@ -12525,12 +12636,16 @@ class Rooms:
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self.host_start.cancel(r, "the host picked another game", send=False)
-        r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
+        new = game != r.game
+        r.game, r.game_t = game, self.L.clock() if new else r.game_t
         r.title = title if title is not None else (self.title_of(game) or self.L.view.title_for(game) or "")
         self.seating.resize(r, self.seating.room_seats(r))
         moves = self.seating.seat_owners(r)
         if moves:
             self.say(r, ", ".join("%s to P%d" % (self.name_of(h, r), s + 1) for h, s in moves) + ": has the game")
+        line = self.game_settings.picked(r) if new else ""
+        if line and not moves:
+            self.say(r, line)
         self.seating.sit_out(r)
         self.changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
         return 0, 0
@@ -12545,6 +12660,7 @@ class Rooms:
         if r.ping_max != tens * 10:
             r.ping_max = tens * 10
             self.changed(r, "ping limit %s" % (r.ping_max or "off"))
+            self.game_settings.chose(r, "ping", r.ping_max)
         return 0, tens
 
     def set_delay_mode(self, mode):
@@ -12560,9 +12676,10 @@ class Rooms:
             ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)
         elif ls is not None and ls.host_delay.live:
             ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
-        if r.dmode != mode:
-            r.dmode = mode
+        if r.dmode != mode or r.instead is not None:
+            r.dmode, r.instead = mode, None
             self.changed(r, "input delay %s" % DELAY_MODES[mode])
+            self.game_settings.chose(r, "delay", mode)
         return 0, mode
 
     def set_private(self, private):
@@ -15734,6 +15851,7 @@ class Companion:
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
                "delay_mode": DELAY_MODES[r.dmode],
+               "delay_default": dict(enumerate(DELAY_MODES)).get(R.game_settings.default_mode(r)),
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
@@ -16424,7 +16542,7 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
+    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m] + (m === r.delay_default ? " (default)" : ""), {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;

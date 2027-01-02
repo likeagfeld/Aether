@@ -2306,6 +2306,20 @@ MUTATIONS = [
     (PY, "cannot load: it ends for the others too", "        if st[\"kind\"] != K_LOCKSTEP or len(left) < 2", "        if True or len(left) < 2"),
     (PY, "cannot load: nobody reads who", "        self.rooms.say(r, short, me_too=False)\n        self.L.news.tell(line, short)\n        left =", "        left ="),
     (PY, "cannot load: a console that loaded meanwhile does not read why", "            self.reason = self.links.news.up()\n", "            pass\n"),
+    (PY, "game settings: a game keeps the last one's", "        line = self.game_settings.picked(r) if new else \"\"\n", "        line = \"\"\n"),
+    (PY, "game settings: nobody reads the change", "        if line and not moves:\n", "        if False:\n"),
+    (PY, "game settings: the delay chosen is forgotten", "            self.game_settings.chose(r, \"delay\", mode)\n", "            pass\n"),
+    (PY, "game settings: the ping limit is forgotten", "            self.game_settings.chose(r, \"ping\", r.ping_max)\n", "            pass\n"),
+    (PY, "game settings: Sega Rally has no default of its own", "ROOM_DEFAULT_DELAY = {\"SEGA RALLY CHAMP. PLUS\": DM_EDGE}", "ROOM_DEFAULT_DELAY = {}"),
+    (PY, "game settings: the default chosen is kept too", "        if value != (self.default_mode(r) if what == \"delay\" else 0):", "        if True:"),
+    (PY, "game settings: the default is not said", "            self.L.news.tell(\"Default here: \" + DELAY_WORDS[default])\n", "            pass\n"),
+    (PY, "game settings: chosen before the game, it is lost", "            r.early[what] = value\n", "            pass\n"),
+    (PY, "game settings: not in the state file", "            d[\"room_settings\"] = GameSettings.saved(self.room_settings)\n", "            pass\n"),
+    (PY, "game settings: not read from it", "            self.room_settings = GameSettings.load(d.get(\"room_settings\"))\n", ""),
+    (PY, "game settings: a default that cannot run is refused", "            if self.rooms.game_settings.may_fall_back(r):", "            if False:"),
+    (PY, "game settings: a choice that cannot run gives way too", "        return r.dmode == DM_EDGE == self.default_mode(r)\n", "        return r.dmode == DM_EDGE\n"),
+    (PY, "game settings: the default is not back after that game", " | self.rooms.game_settings.restore(r):", ":"),
+    (PY, "game settings: the Saturn does not get the default", "0xFF if default is None else default])", "0xFF])"),
     (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
     (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
     (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
@@ -2751,6 +2765,8 @@ def main():
                 mods = ["test_menu_home"]
             elif what.startswith("cannot load:"):
                 mods = ["test_cannot_load"]
+            elif what.startswith("game settings:"):
+                mods = ["test_game_settings"]
             elif what.startswith("stick delay:"):
                 mods = ["test_analog_delay"]
             elif what.startswith("older disc:"):

@@ -45,7 +45,7 @@ class RoomUpkeep:
         if r.rid not in self.rooms.by_id:
             return
         r.invites = [h for h in r.invites if self.rooms.linked(h)]
-        if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r):
+        if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r) | self.rooms.game_settings.restore(r):
             self.rooms.changed(r)
         over = r.count_end is not None and now >= r.count_end and not self.rooms.host_start.host_left(r)
         if over:

@@ -9,6 +9,7 @@ class Rooms:
         self.host_start = HostStart(self)
         self.start_loading = StartLoading(self)
         self.our_start = OurStart(self)
+        self.game_settings = GameSettings(self)
         self.live_ports = LivePorts(self)
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
@@ -304,12 +305,16 @@ class Rooms:
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self.host_start.cancel(r, "the host picked another game", send=False)
-        r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
+        new = game != r.game
+        r.game, r.game_t = game, self.L.clock() if new else r.game_t
         r.title = title if title is not None else (self.title_of(game) or self.L.view.title_for(game) or "")
         self.seating.resize(r, self.seating.room_seats(r))
         moves = self.seating.seat_owners(r)
         if moves:
             self.say(r, ", ".join("%s to P%d" % (self.name_of(h, r), s + 1) for h, s in moves) + ": has the game")
+        line = self.game_settings.picked(r) if new else ""
+        if line and not moves:
+            self.say(r, line)
         self.seating.sit_out(r)
         self.changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
         return 0, 0
@@ -324,6 +329,7 @@ class Rooms:
         if r.ping_max != tens * 10:
             r.ping_max = tens * 10
             self.changed(r, "ping limit %s" % (r.ping_max or "off"))
+            self.game_settings.chose(r, "ping", r.ping_max)
         return 0, tens
 
     def set_delay_mode(self, mode):
@@ -339,9 +345,10 @@ class Rooms:
             ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)
         elif ls is not None and ls.host_delay.live:
             ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
-        if r.dmode != mode:
-            r.dmode = mode
+        if r.dmode != mode or r.instead is not None:
+            r.dmode, r.instead = mode, None
             self.changed(r, "input delay %s" % DELAY_MODES[mode])
+            self.game_settings.chose(r, "delay", mode)
         return 0, mode
 
     def set_private(self, private):
