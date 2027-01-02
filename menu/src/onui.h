@@ -11,6 +11,7 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
        OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE,
+       OM_DL_NOT_BACK,                              /* the host's Start while someone is on the way back */
        OM_DL_UPDATE, OM_DL_UPDATING };   /* the adapter's own update: offered; under way, restarting or failed (no key) */
 enum { OM_JOIN_PLAY, OM_JOIN_WATCH, OM_JOIN_CANCEL };   /* JOINQ, A on a room: its dl_sel */
 /* COUNT: the room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one
@@ -65,6 +66,7 @@ typedef struct om_onui {
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
+    uint8_t lost;                          /* back from a room's game, its call gone: a new one is being made */
     uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
     uint8_t classic;
     const char *news;                      /* the room's news on its head (onroomview.c) while news_n frames are left */

@@ -6,11 +6,14 @@
 #include "lorb.h"
 #include "lorbpage.h"
 #include "lreturn.h"
+#include "onboot.h"
+#include "sdwrite.h"
 #include "vdp2txt.h"
 
 #define REG(o)      (*(volatile uint16_t *)(0x25F80000u + (o)))
 #define VRAM16      ((volatile uint16_t *)0x25E00000u)
-#define SKY_TABLE   0x40000u                            /* VRAM B0: the back screen's color, a word a line */
+#define SKY_TABLE   0x38000u                            /* after the bitmap: the back screen's color, a word a line; the
+                                                         * menu draws its own in B0 while this picture stands (backhold.c) */
 #define H           224
 #define LINE_BASE   (OM_ISTL_CNT_MID - 4)
 #define NOTICE_BASE 196
@@ -19,7 +22,9 @@
 #define SKY_BOTTOM  RGB(0x0A1438)
 #define RGB(rgb)    ((uint16_t)(0x8000u | (((rgb) >> 3 & 31u) << 10) | (((rgb) >> 11 & 31u) << 5) | ((rgb) >> 19 & 31u)))
 
-uint8_t om_rt_on;
+uint8_t om_rt_on, om_rt_back;
+char om_rt_home[OM_BACK_LINE + 1u] = OM_RT_RETURNING;
+static uint8_t s_stands;
 static struct { const char *line; int bar_end; } s;
 
 /* the start-up's gradient, its steps mixed line by line */
@@ -65,11 +70,29 @@ void om_rt_start(void)
     om_orb_clear(0, 0, 319, H - 1);
     if (om_orbp_planet(sky_behind) == 0) om_orb_planet(sky(OM_ISTL_CY));
     show_bitmap();
-    om_rt_on = om_lg_used = 1;
+    om_rt_on = om_lg_used = s_stands = 1;
     om_txt_display(1);
 }
 
 void om_rt_stop(void) { om_rt_on = 0; }
+int om_rt_stands(void) { return s_stands && om_lg_used; }
+
+void om_rt_find_home(void)
+{
+    static uint32_t buf[65];                            /* om_sdw_read_head wants 260 B */
+    const char *text = (const char *)buf;
+    uint32_t n = 0, i;
+    om_rt_back = OM_BACK_LIST;
+    if (!om_sdw_read_head("/aether/ONLINE.INI", (uint8_t *)buf, sizeof buf, &n) && n >= 26 && text[25] == '1') {
+        om_rt_back = OM_BACK_ROOM;
+        strcpy(om_rt_home, "Back to your room");
+        if (!om_sdw_read_head(OM_BACK_PATH, (uint8_t *)buf, sizeof buf, &n) && n && n <= OM_BACK_LINE) {
+            for (i = 0; i < n && text[i] >= ' '; i++) om_rt_home[i] = text[i];
+            om_rt_home[i] = 0;
+        }
+    }
+    om_rt_line(om_rt_home);
+}
 
 static void text(const char *line, int base, uint32_t rgb)
 {

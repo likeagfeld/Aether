@@ -12,6 +12,12 @@ int om_istl_logo(const uint8_t **tbl, uint32_t *tlen);
 /* After om_bootplay: decodes the logo (scratch: the zeroed card-scan work area, zeroed again), starts the
  * boot timing (boottime.h) with this module as its hook, and shows the first frame. */
 int om_istl_begin(uint8_t *scratch, uint32_t len);
+/* before om_istl_begin: the way back from a game. The scene at rest under the launcher's line, at once, as its picture stood;
+ * to a room it stays until om_istl_still_over, through the menu's loop (frame.c) */
+void om_istl_still(const char *line, int to_room);
+int om_istl_stands(void);                    /* it still does, and the loop's frames are om_istl_still_draw's */
+void om_istl_still_draw(const char *wait);   /* wait: a word about a wait in the line's place ("": none) */
+void om_istl_still_over(void);
 void om_istl_counts(uint32_t games, uint32_t folders, uint32_t covers);
 void om_istl_status(void);                   /* a chance to draw between blocking work: a frame when due (framepace.h) */
 void om_istl_frame(void);                    /* a frame (one slSynch) */

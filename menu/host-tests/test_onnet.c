@@ -192,6 +192,48 @@ static void reattach(void)
     CHECK_INT(s_dials, 1); CHECK_INT(g.stage, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
 }
 
+/* back from a room's game: the return's picture stays (om_glue_coming_back) from the modem to the first room read, only over
+ * the kept call; a wait over 5 s says what it waits for; lost, the new call is called that */
+static int frames_coming_back(const char **wait)
+{
+    int k;
+    om_glue_back(&g, &u, g_frames);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 2000 && (!k || om_glue_coming_back(&g, g_frames, wait)); k++) frames(1);
+    return k;
+}
+
+static void coming_back(void)
+{
+    const char *wait = 0;
+    int k;
+    reset("WARY");
+    CHECK_INT(om_glue_coming_back(&g, g_frames, &wait), 0);        /* an ordinary start */
+    s_held = 1; s_in_room = 1; s_room_gen++;
+    k = frames_coming_back(&wait);
+    CHECK(k > 60 && k < 300);
+    CHECK_INT(s_dials, 0); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);   /* no lobby in between */
+    CHECK_STR(wait, "");
+    reset("WARY");                                                 /* the room is gone: the lobby, with its news */
+    s_held = 1;
+    frames_coming_back(&wait);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 0);
+    reset("WARY");                                                 /* the call is gone: at once the connect screen */
+    k = frames_coming_back(&wait);
+    CHECK(k <= 3);
+    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(g.kept, 0); CHECK_INT(g.back, 1);
+    reset("WARY");                                                 /* kept, and the helper does not answer */
+    s_held = 1; s_silent = 1;
+    om_glue_back(&g, &u, g_frames);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    g.stage = OM_GS_HELLO; g.kept = 1;
+    CHECK_INT(om_glue_coming_back(&g, g_frames + 4u * g_fps, &wait), 1); CHECK_STR(wait, "");
+    CHECK_INT(om_glue_coming_back(&g, g_frames + 6u * g_fps, &wait), 1); CHECK(strstr(wait, "DreamPi") != 0);
+    g.stage = OM_GS_ONLINE; g.first = 1;
+    CHECK_INT(om_glue_coming_back(&g, g_frames + 6u * g_fps, &wait), 1); CHECK(strstr(wait, "room") != 0);
+    s_silent = 0; s_held = 0; s_in_room = 0;
+}
+
 /* a call left up is re-attached at the speed read for it, then at 14400: never faster, the second try with its own quiet
  * and marker; no second try once the call ended. A call we dialled that answers nothing is told to the dial (c) */
 static void reattach_divisor(void)
@@ -364,6 +406,7 @@ int main(void)
     stepping();
     prelaunch();
     reattach();
+    coming_back();
     reattach_divisor();
     debug_mode();
     no_drive_hello();

@@ -71,7 +71,7 @@ static void clear_swap(void)
     if (om_rt_on) {
         om_rt_bar(0, 0);
         om_rt_notice("", "");
-        om_rt_line(OM_RT_RETURNING);
+        om_rt_line(om_rt_home);
     } else if (om_lg_on) {
         om_ls_line(1, "", 0);
         om_ls_line(2, "", 0);
@@ -106,8 +106,10 @@ static void show_notice(const char *notice)
 static void show_result(const om_pgs_result *r)
 {
     show_notice(r->notice);
-    show_notice(r->more[0]);
-    show_notice(r->more[1]);
+    if (!om_rt_on) {                                    /* nothing wrong (pgsrun.h): not worth a wait on the way back */
+        show_notice(r->more[0]);
+        show_notice(r->more[1]);
+    }
     show_times(r);
 }
 

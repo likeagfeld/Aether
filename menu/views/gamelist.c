@@ -147,6 +147,7 @@ static void keys_online(om_card *c, const om_tree *t, const om_card_bufs *bufs, 
     uint32_t online = om_online_press(keys, om_pad_repeated());
     online_sfx(online);
     /* the connect screen opens (Go online, Try again): once, not every frame */
+    if (online & OM_ON_F_HOLD) online &= ~OM_ON_F_ISTL;            /* the return's picture stands: the scene is its */
     if ((online & OM_ON_F_ISTL) && (!(was & OM_ON_F_ISTL) || (online & OM_ON_F_OK))) {
         om_art_invalidate(); /* the interstitial's logo is blended again, in the */
         om_loading_preload_drop();                                 /* work area; BIGLOGO.BIN may come from the disc */

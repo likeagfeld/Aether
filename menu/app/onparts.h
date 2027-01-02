@@ -32,6 +32,7 @@ uint32_t host(uint16_t at);                             /* Host online with libr
 uint32_t picked(void);                                  /* A in Change game's list */
 void game_list(void);                                   /* after a press: Change game's list, when it opened */
 void link_pad(void);                                    /* DEBUG.INI's remote pad */
+int link_coming_back(const char **wait);                /* onglue.h om_glue_coming_back */
 void link_back(void);                                   /* back from a room's game */
 uint8_t link_kind(uint8_t kind, uint16_t at);
 uint32_t disc_id(uint16_t at);                          /* library entry at's game; 0: none, or the card can't be read now */

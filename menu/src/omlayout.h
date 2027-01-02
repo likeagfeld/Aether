@@ -26,6 +26,7 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 /* LWRAM 0x002FF000..0x002FFFF7 is the launcher's .cwxtail and what it stages (cwxplan.h), 0x002FFFF8..0x002FFFFF the
  * warm return's mark: OM_WARM_MAGIC and its complement. The menu reads the mark before its VDP1 snapshot covers both. */
 #define OM_WARM_MARK           0x002FFFF8u
+#define OM_WARM_NOTE           0x002FFFC0u            /* before it: where the return goes (OM_BACK_*), then its line (onboot.h) */
 #define OM_WARM_MAGIC          0x4F4D5752u            /* "OMWR" */
 #define OM_LAUNCHER_LOAD       0x00200000u
 #define OM_LAUNCHER_MAX        0x0007F000u            /* load address .. hand-off block */

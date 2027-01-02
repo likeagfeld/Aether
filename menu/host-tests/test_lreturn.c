@@ -7,6 +7,7 @@
 #include "istlgeom.h"
 #include "lgap.h"
 #include "lseqparts.h"
+#include "onboot.h"
 #include "satiator.h"
 #include "smpcpad.h"
 #include "uifont.h"
@@ -21,6 +22,7 @@ extern int fake_c_open, fake_c_stat, fake_c_dirent, fake_c_opendir, fake_c_write
 extern long fake_rbytes, fake_wbytes;
 void fake_reboot(void);
 void fake_bram_reset(void);
+void fake_bram_del(const char *name);
 void fake_bram_put(const char *name, const uint8_t *data, uint32_t size, uint32_t date);
 
 /* --- the launcher's other parts ----------------------------------------------------------------------------------- */
@@ -208,6 +210,63 @@ static void test_notices(void)
     CHECK_INT(VRAM[15 * 64] & 0xFFF, 0x200 + 'R');
 }
 
+static uint32_t fields_of_put_back(int on_the_way_back)
+{   /* the general saves were deleted from the console: they come back from the card, which is no fault */
+    om_lerr e;
+    card_and_memory();
+    g_quiet = 1;
+    CHECK_INT(swap(OM_HO_SAVES_SHARE, &e), 0);
+    CHECK_INT(swap(0, &e), 0);
+    fake_bram_del("GENERAL_01");
+    CHECK_INT(swap(OM_HO_SAVES_SHARE, &e), 0);
+    om_text_screen();
+    if (on_the_way_back) om_rt_start();
+    s_fields = 0;
+    CHECK_INT(swap(0, &e), 0);
+    om_rt_stop();
+    return s_fields;
+}
+
+static void test_no_fault_no_notice(void)
+{
+    uint32_t with = fields_of_put_back(0), without = fields_of_put_back(1);
+    CHECK_INT(with - without, 180);                     /* 3 s less on the way back */
+}
+
+static void card_file(const char *path, const char *text)
+{
+    char p[128];
+    FILE *f;
+    snprintf(p, sizeof p, "%s%s", getenv("FAKE_SD_ROOT"), path);
+    if (!text) { remove(p); return; }
+    f = fopen(p, "w");
+    fputs(text, f);
+    fclose(f);
+}
+
+static int home(const char *ini, const char *back, int to, const char *line)
+{
+    strcpy(om_rt_home, OM_RT_RETURNING);
+    card_file("/aether/ONLINE.INI", ini);
+    card_file("/aether/BACK.TXT", back);
+    om_rt_start();
+    om_rt_find_home();
+    CHECK_INT(om_rt_stands(), 1);
+    om_rt_stop();
+    return om_rt_back == to && !strcmp(om_rt_home, line);
+}
+
+static void test_home(void)
+{   /* only ret=1 makes it a room's return; BACK.TXT may be an old one */
+    CHECK_INT(home(0, 0, OM_BACK_LIST, OM_RT_RETURNING), 1);
+    CHECK_INT(home("at_start=1\npop_all=1\nret=0\n", "Back to your room", OM_BACK_LIST, OM_RT_RETURNING), 1);
+    CHECK_INT(home("at_start=0\npop_all=1\nret=1\n", "Back to R11MACMACMAC's room", OM_BACK_ROOM, "Back to R11MACMACMAC's room"), 1);
+    CHECK_INT(home("at_start=0\npop_all=1\nret=1\n", 0, OM_BACK_ROOM, "Back to your room"), 1);
+    CHECK_INT(home("at_start=0\npop_all=1\nret=1\n", "a line that is longer than the forty-seven the note has", OM_BACK_ROOM,
+                   "Back to your room"), 1);
+    strcpy(om_rt_home, OM_RT_RETURNING);
+}
+
 static void test_failed_swap(void)
 {   /* every change of the card and the memory failing in turn: an undoing is said for as long as it takes */
     static const uint8_t save[900] = { 9, 8, 7 };
@@ -252,6 +311,8 @@ int main(void)
     test_swap();
     test_bar();
     test_notices();
+    test_home();
+    test_no_fault_no_notice();
     test_failed_swap();
     return th_done("test_lreturn");
 }

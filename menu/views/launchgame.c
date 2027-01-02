@@ -76,7 +76,7 @@ static om_load_game *s_pending_launch;    /* a launch waiting on Online's "Disco
 static uint16_t s_started_idx;
 static uint8_t s_ask_slot;       /* the launch asks for the save slot first */
 uint8_t g_reset_latch;       /* A+B+C+Start canceled a launch: no return to the official menu until released */
-static uint8_t s_returns_online;
+static uint8_t s_returns_online, s_from_room;
 static char s_started_from[OM_PLIST_FROM];
 
 static OM_COLD void game_started(void *ctx, char *msg, uint32_t cap)
@@ -89,7 +89,7 @@ static OM_COLD void game_started(void *ctx, char *msg, uint32_t cap)
     if ((w = om_persist_save_list(&g_prefs.recent, &c->lib, OM_PATH_RECENT)) != 0)
         om_msg_rc(msg, cap, "RECENT.TXT: ", om_strerror(w), w);
     om_audio_save_state();                                 /* the music's resume point (MUSICPOS.TXT) */
-    if (s_returns_online) write_online_return(); /* past every cancel: the boot after it goes online */
+    if (s_returns_online) write_online_return(s_from_room); /* past every cancel: the boot after it goes online */
 }
 
 static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_entry *e, om_load_game *g, int room)
@@ -301,6 +301,7 @@ OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, const om_
     if (om_browse_close_fill(&g_list)) list_changed(0); /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_started_from[0] = 0;
     if (!room) om_browse_place(&g_list, s_started_from, sizeof s_started_from);
+    s_from_room = (uint8_t)(room != 0);
     s_returns_online = (uint8_t)(room || om_browse_in_aether(&g_list, row)); /* ONLINE.INI ret=1 at the commit point */
     if (s_returns_online && !room && (g_panel.aonline || !DRIVE_CAN(OM_DRV_STARTS))) {
         g_picked_disc = 0xFFFFu;

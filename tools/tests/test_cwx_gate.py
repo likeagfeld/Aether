@@ -78,8 +78,8 @@ def test_tail_with_room_for_the_stub_but_not_the_cheat_block_is_rejected():
 
 
 def test_the_warm_returns_mark_is_outside_the_tail():
-    """OM_WARM_MARK (omlayout.h) is LWRAM's last 8 bytes: a tail that ends at it passes, one long more does not"""
+    """OM_WARM_NOTE (omlayout.h) begins LWRAM's last 64 bytes: a tail that ends at it passes, one long more does not"""
     end = 0x002FFFF8 - 0x538 - 400
     sbuild.check_cwx(dict(SYMS, ___cwx_tail_end=end, ___cwx_chimg=end + 0x538), sbuild.igr_facts(GO + HOOK))
-    with pytest.raises(SystemExit, match="not inside 0x2ff000..0x2ffff8"):
+    with pytest.raises(SystemExit, match="not inside 0x2ff000..0x2fffc0"):
         sbuild.check_cwx(dict(SYMS, ___cwx_tail_end=end + 4, ___cwx_chimg=end + 4 + 0x538), sbuild.igr_facts(GO + HOOK))

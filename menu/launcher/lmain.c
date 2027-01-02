@@ -326,8 +326,7 @@ static void ret_screen(void)
         om_txt_init();
         om_txt_puts(0, 0, OM_RET_WARM ? "RETURN, DIAGNOSTIC KIT: WARM ENTRY" : "RETURN, DIAGNOSTIC KIT: BIOS BOOT", 1);
     } else {
-        om_rt_start();
-        om_rt_line(OM_RT_RETURNING);
+        om_rt_start();                                        /* its line comes with the card (prepare, lseq.c) */
     }
     om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
 }

@@ -6,7 +6,7 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  12u
+#define OM_ON_VERSION  13u
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -24,6 +24,8 @@
 #define OM_ON_F_CLASSIC  2048u
 #define OM_ON_F_ROOM   4096u
 #define OM_ON_F_RESORT 8192u
+#define OM_ON_F_HOLD   16384u               /* on the way back to the room, its call kept: the return's picture stays, badge() is
+                                             * a word about a wait ("": none) */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 #define OM_ON_KEY_PICK 0x0002u              /* press: A on a game while OM_ON_F_PICK (om_online_keep.idx, bit 1 free) */
 #define OM_ON_KEY_AUTO 0x0004u              /* press: at boot, Online settings' "Go online at start" (bit 2 free) */
@@ -54,6 +56,7 @@ typedef struct {
     uint8_t cwx;                            /* OM_ON_F_GO: the room's game boots with CWX (ONLINE.IDX), else JHL */
     uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch; at launch: the entry starting */
     uint8_t debug;
+    char room_of[13];                       /* OM_ON_F_GO: the room's host ("": ours), for the way back's line */
     uint8_t relist;                         /* g_card.lib is another list now (no drive: the helper's games) */
 } om_on_keep;
 extern om_on_keep om_online_keep;

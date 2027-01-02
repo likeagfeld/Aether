@@ -181,6 +181,7 @@ static int prepare(const om_handoff *h, int cwx, om_lerr *e)
         om_bram_selftest(0);
     }
     if ((rc = s_mode(s_api)) != 0) return launch_fail(e, 1, rc, "Satiator API mode failed", "");
+    if (om_rt_on) om_rt_find_home();
     screens_on(h, cwx);
     say_step(2, "s_chdir");
     if ((rc = s_chdir(aligned_path(h->dir))) < 0) return launch_fail(e, 2, rc, "Cannot enter game folder", h->dir);

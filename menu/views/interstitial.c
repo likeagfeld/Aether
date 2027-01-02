@@ -2,6 +2,7 @@
  * BSD-3-Clause. */
 #include "interstitial.h"
 #include "anim.h"
+#include "backhold.h"
 #include "boottime.h"
 #include "framepace.h"
 #include "istlscene.h"
@@ -24,7 +25,7 @@
 #define READY_MAX_VBL  240u
 #define SLOW_MAX_VBL   600u
 
-enum { ISTL_LOADING, ISTL_GLIDE, ISTL_OVER };           /* GLIDE: in the menu's first frames; OVER: or never begun */
+enum { ISTL_LOADING, ISTL_STILL, ISTL_GLIDE, ISTL_OVER };   /* STILL, GLIDE: in the menu's first frames; OVER: or never begun */
 static int s_stage = ISTL_OVER;
 static uint32_t s_last_vbl;                             /* when the last frame's slSynch returned, */
 static uint16_t s_last_frc;                             /* and the FRC then (the pacer's clock) */
@@ -109,7 +110,7 @@ static uint32_t ui_alpha(uint32_t now)
     uint32_t elapsed;
     if (!g_istl_ui_vbl) return 0;
     elapsed = now - g_istl_ui_vbl;
-    return elapsed >= UI_RAMP_VBL ? 256u : elapsed * 21u + 4u;
+    return g_istl_still || elapsed >= UI_RAMP_VBL ? 256u : elapsed * 21u + 4u;
 }
 
 static void picture_offset(int v)
@@ -140,6 +141,37 @@ static void offsets_clear(void)
     slColOffsetAUse(SPRON | NBG1ON | BACKON);
 }
 
+/* --- the way back from a game --- */
+#define STILL_LONG_VBL 300u                             /* after 5 s its line says what takes so long */
+static const char *s_still_line;
+static uint8_t s_still_room;
+
+void om_istl_still(const char *line, int to_room)
+{
+    g_istl_still = s_still_line = line;
+    s_still_room = (uint8_t)(to_room != 0);
+}
+
+int om_istl_stands(void) { return s_stage == ISTL_STILL; }
+
+void om_istl_still_draw(const char *wait)
+{
+    g_istl_still = wait && *wait ? wait : s_still_line;
+    istl_draw_scene(om_v2_vblanks(), 256u, 0, LOGO_X0, LOGO_Y0, LOGO_X1, LOGO_Y1);
+}
+
+static void still_begin(void)
+{   /* the launcher's picture makes way for the same one, drawn by the menu */
+    uint32_t now = om_v2_vblanks();
+    om_back_release();
+    om_v2_init();
+    picture_offset(0);
+    logo_offset(0);
+    g_istl_begin_vbl = s_bg_vbl = now - FADE_IN_VBL;
+    g_istl_ui_vbl = now;
+    om_boot_set_shown();
+}
+
 static void scene_frame(void)
 {   /* one pre-menu frame (one slSynch); its build time feeds the pacer's estimate */
     uint32_t now = om_v2_vblanks(), elapsed = now - g_istl_begin_vbl, build_us;
@@ -154,6 +186,7 @@ static void scene_frame(void)
         }
         if (!s_bg_wait) bg_fade_begin(now);
     }
+    if (g_istl_still && now - g_istl_ui_vbl > STILL_LONG_VBL) g_istl_still = "Still loading your library\xE2\x80\xA6";
     logo_offset(fade_level(elapsed));
     if (s_bg_vbl) picture_offset(fade_level(now - s_bg_vbl));
     else if (!s_bg_wait) picture_offset(-255);
@@ -223,7 +256,8 @@ int om_istl_begin(uint8_t *scratch, uint32_t len)
     slColOffsetOn(SPRON | NBG1ON | BACKON);
     slScrDisp(NBG0ON | NBG1ON | NBG2ON | NBG3OFF | RBG0OFF);   /* as om_v2_init */
     g_istl_begin_vbl = s_last_vbl = om_v2_vblanks();
-    bg_fade_begin(g_istl_begin_vbl);                    /* the built-in gradient: up with the logo */
+    if (g_istl_still) still_begin();
+    else bg_fade_begin(g_istl_begin_vbl);               /* the built-in gradient: up with the logo */
     om_boot_begin(boot_step_hook);
     scene_frame();
     return rc;
@@ -325,7 +359,8 @@ void om_istl_ready(uint8_t anim)
     }
     yields_off();                                       /* the menu's own loop draws from here */
     offsets_clear();
-    glide_begin(anim);
+    if (g_istl_still && s_still_room) s_stage = ISTL_STILL;
+    else glide_begin(anim);
     poll_presses();
     om_pad_prime();                                     /* what is held now was kept already */
 }
@@ -345,6 +380,15 @@ static void nbg2_ratio(uint16_t strength)
     slColorCalcOn(strength >= 256 && theme->panel_alpha >= 100 ? 0 : NBG2ON);   /* as om_v2_apply_colors */
 }
 
+void om_istl_still_over(void)
+{
+    if (s_stage != ISTL_STILL) return;
+    s_stage = ISTL_OVER;
+    nbg2_ratio(256);
+    g_istl_quick = 0;
+    g_istl_still = 0;
+}
+
 void om_istl_menu_tick(void)
 {
     uint32_t now = om_v2_vblanks(), elapsed;
@@ -358,6 +402,7 @@ void om_istl_menu_tick(void)
     if (s_part[OM_ISTL_CONTENT].in >= 256 && s_glide_q12 >= OM_Q) {
         s_stage = ISTL_OVER;                            /* the theme's ratio and colour calculation are back */
         g_istl_quick = 0;                               /* the boot's only: the connect screen's bar is the 4 s one */
+        g_istl_still = 0;
     }
 }
 
@@ -382,5 +427,5 @@ int om_istl_draw_logo(void)
 
 uint16_t om_istl_in(int part)
 {
-    return s_stage == ISTL_OVER ? 256 : s_stage == ISTL_LOADING ? 0 : s_part[part].in;
+    return s_stage == ISTL_OVER ? 256 : s_stage != ISTL_GLIDE ? 0 : s_part[part].in;
 }

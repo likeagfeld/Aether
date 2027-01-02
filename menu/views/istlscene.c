@@ -50,6 +50,7 @@ static int s_z_nearer;                                  /* the connect screen li
 uint32_t g_istl_begin_vbl, g_istl_ui_vbl;
 int32_t g_istl_bar_q12;
 uint8_t g_istl_bar_full, g_istl_quick, g_istl_logo_ok;
+const char *g_istl_still;
 
 /* --- the orbit and the comet --- */
 /* sin in Q14 over a quarter wave (65 entries); angles are 0..255 per turn */
@@ -299,6 +300,16 @@ static void draw_logo(int x0, int y0, int x1, int y1)
 }
 
 /* --- the scene --- */
+#define STILL_BASE (OM_ISTL_CNT_MID - 4)                /* lreturn.c's LINE_BASE */
+static void draw_still(uint32_t strength)
+{   /* as menu/launcher/lreturn.c draws it: no comet, no label, no bar */
+    static const char *s_drawn;
+    draw_orbit(strength, om_c555_rgb(0x78B4F0));
+    if (s_drawn != g_istl_still) text_raster(&s_line, &om_face_small, s_drawn = g_istl_still, 0);
+    text_draw(&s_line, &om_face_small, STILL_BASE - om_face_small.mid, (uint16_t)(om_c555_rgb(0xE8EEF8) | 0x8000u), strength);
+    g_istl_bar_q12 = OM_Q;
+}
+
 void istl_scene_begin(void)
 {
     g_istl_ui_vbl = 0;
@@ -316,6 +327,7 @@ void istl_draw_scene(uint32_t now, uint32_t ui, uint32_t tag_strength, int x0, i
     const om_theme *theme = om_v2_theme();
     uint16_t line_ink;
     if (g_istl_logo_ok) draw_logo(x0, y0, x1, y1);
+    if (g_istl_still) { draw_still(ui); return; }
     /* the backdrop under the tag: the same point as before the box grew for a beta's number (x 233) */
     om_vertag_draw(backdrop_at(OM_BX(VERTAG)->x1 - 62, OM_BX(VERTAG)->y0 + 6), tag_strength, Z_SCENE_TEXT);
     if (!ui) return;

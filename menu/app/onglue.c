@@ -36,6 +36,17 @@ void om_glue_back(om_glue *g, om_onui *ui, uint32_t frame)
     g->connect_from = frame + g_fps * OM_GLUE_BACK_HOLD_S;
 }
 
+#define BACK_LONG_S 5u
+int om_glue_coming_back(const om_glue *g, uint32_t frame, const char **wait)
+{
+    int looking = g->stage == OM_GS_MODEM && !g->no_reattach;
+    *wait = "";
+    if (!g->back || (!looking && !(g->kept && (g->stage == OM_GS_HELLO || (g->stage == OM_GS_ONLINE && g->first))))) return 0;
+    if (frame - g->connect_from > g_fps * BACK_LONG_S)
+        *wait = g->stage == OM_GS_ONLINE ? "Looking for your room\xE2\x80\xA6" : "Waiting for your DreamPi or PC\xE2\x80\xA6";
+    return 1;
+}
+
 int om_glue_quiet(const om_glue *g) { return g->stage == OM_GS_OFF || (g->stage >= OM_GS_NAME && !g->due); }
 int om_glue_sd_hold(const om_glue *g) { return g->stage != OM_GS_OFF && g->due; }
 
@@ -219,6 +230,7 @@ static int reattach_failed(om_glue *g)
     }
     g->reattach = OM_GR_NONE;
     g->no_reattach = 1;
+    g->kept = 0;
     modem_drop();
     modem_hangup();
     g->stage = OM_GS_MODEM;
@@ -298,6 +310,7 @@ static void modem_step(om_glue *g, om_onui *ui, uint32_t frame)
     if (r != 1 && !g->back && !g->reconnecting && update_begin()) g->stage = OM_GS_UPDATE;     /* a player's own connect */
     if (r != 1 || g->no_reattach) return;
     g->reattach = OM_GR_QUIET;                          /* a call is up: HELLO on it */
+    g->kept = 1;
     g->second_speed = 0;
     g->next_poll = frame + REATTACH_QUIET;
     g->stage = OM_GS_HELLO;

@@ -6,7 +6,9 @@
 #include "cwxplan.h"
 #include "igr.h"
 #include "isodir.h"
+#include "lreturn.h"
 #include "om_fmt.h"
+#include "onboot.h"
 #include "sega_sys.h"
 #include "vdp2txt.h"
 
@@ -32,7 +34,8 @@ void om_cwx_go(void) __attribute__((noreturn));
 #define V2(o)       (*(volatile uint16_t *)(0x25F80000u + (o)))
 #define V1(o)       (*(volatile uint16_t *)(0x25D00000u + (o)))
 
-_Static_assert(OM_CWX_TAIL_END == OM_WARM_MARK, "the staged tail would run into the warm return's mark");
+_Static_assert(OM_CWX_TAIL_END == OM_WARM_NOTE && OM_WARM_NOTE + 1u + OM_BACK_LINE + 1u <= OM_WARM_MARK,
+               "the staged tail would run into the warm return's note");
 static uint32_t s_sec[SECT / 4];                   /* PVD, directory and the bounce sector (4-aligned for om_cd_take) */
 static om_boot_trace s_last;
 static char s_msg[64];
@@ -123,6 +126,7 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
 {
     uint32_t t;
     for (t = 0; (SMPC_SF & 1u) && t < 2000000u; t++) ;         /* no SMPC command in flight (our pad INTBACK) */
+    if (s_entry && om_rt_stands()) goto picture_kept;           /* the menu takes the return's picture over */
     zero16(0x25E00000u, 0x80000u);                              /* VDP2 VRAM */
     zero16(0x25F00000u, 0x1000u);                               /* VDP2 CRAM */
     V2(0x00) = 0x8000;                                          /* TVMD (Kai: DISP on) */
@@ -132,6 +136,7 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     V2(0x3C) = 0x0000;                                          /* MPOFN */
     V2(0x70) = 0x0000; V2(0x72) = 0x0000; V2(0x74) = 0x0000;    /* SCXIN0, SCXDN0, SCYIN0 */
     V2(0xF0) = 0x0000; V2(0xF2) = 0x0000; V2(0xF4) = 0x0000; V2(0xF6) = 0x0000;   /* PRISA-PRISD */
+picture_kept:
     V1(0x00) = 0; V1(0x02) = 0; V1(0x04) = 0;                   /* TVMR, FBCR, PTMR */
     V1(0x06) = 0; V1(0x08) = 0; V1(0x0A) = 0;                   /* EWDR, EWLR, EWRR */
     V1(0x0C) = 0;                                               /* ENDR: end any drawing */
@@ -140,6 +145,8 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     om_cwx_cells((uint8_t *)0x06000000u, BIOS_ROM, s_entry ? (const uint8_t *)OM_CWX_IP : NULL);   /* before SYS_INIT */
     if (s_entry) {                                              /* the warm return: the entry, and the menu's mark */
         __cwx_ip[0] = s_entry;
+        *(volatile uint8_t *)OM_WARM_NOTE = om_rt_stands() ? om_rt_back : 0;
+        for (t = 0; t <= strlen(om_rt_home); t++) ((volatile char *)OM_WARM_NOTE)[1 + t] = om_rt_home[t];
         *(volatile uint32_t *)OM_WARM_MARK = OM_WARM_MAGIC;
         *(volatile uint32_t *)(OM_WARM_MARK + 4u) = ~OM_WARM_MAGIC;
     }

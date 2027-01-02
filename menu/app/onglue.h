@@ -73,6 +73,7 @@ typedef struct {
     uint8_t second_speed;                   /* the re-attach is on its second try, at 14400 */
     uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's (OM_GR_*); one failed (dial this connect) */
     uint8_t back;                           /* back from a room's game (onlink.c): Online opens on our room, once */
+    uint8_t kept;                           /* ... and its call is still up: HELLO goes out on it */
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
     char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
     uint8_t news_seq;                       /* and its number (sb_room_t news_seq: a new one is shown) */
@@ -131,6 +132,8 @@ int om_glue_sd_hold(const om_glue *g);
 /* the boot after a room's game (OM_ON_KEY_BACK): Online opens on our room, the modem at once (OM_GLUE_BACK_HOLD_S 0;
  * u->ret, "B Stay offline", lasts until the modem step) */
 void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
+/* on the way back to our room over the kept call (OM_ON_F_HOLD); *wait: what a wait over 5 s is for, else "" */
+int om_glue_coming_back(const om_glue *g, uint32_t frame, const char **wait);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */

@@ -31,7 +31,7 @@ enum {
     SMPC_AREA_JP, SMPC_AREA_AJ_NTSC, SMPC_AREA_NA, SMPC_AREA_SA_NTSC, SMPC_AREA_KO, SMPC_AREA_AJ_PAL, SMPC_AREA_EU_PAL,
     SMPC_AREA_SA_PAL,
     NBG0ON, NBG1ON, NBG2ON, NBG3ON, RBG0ON, BACKON, SPRON, NBG0OFF, NBG1OFF, NBG2OFF, NBG3OFF, RBG0OFF,
-    COL_TYPE_16, COL_TYPE_256, CHAR_SIZE_1x1, PL_SIZE_1x1, PNB_1WORD, CN_12BIT, BM_512x256,
+    COL_TYPE_16, COL_TYPE_256, COL_TYPE_32768, CHAR_SIZE_1x1, PL_SIZE_1x1, PNB_1WORD, CN_12BIT, BM_512x256,
     CC_RATE, CC_TOP, CC_PR_CN, ECdis, SPdis, CL16Look, CL256Bnk, CL32KRGB, CL_Gouraud
 };
 
@@ -59,6 +59,9 @@ void slScrDisp(Uint32 planes);
 void slScrCycleSet(Uint32 a0, Uint32 a1, Uint32 b0, Uint32 b1);
 void slColRAMMode(Uint16 mode);
 void slBack1ColSet(void *address, Uint16 colour);
+void slBackColTable(void *table);
+void slBitMapNbg0(Uint16 colours, Uint16 size, void *address);
+void slCharNbg0(Uint16 colours, Uint16 size);
 void slBitMapNbg1(Uint16 colours, Uint16 size, void *address);
 void slBMPaletteNbg1(Uint16 palette);
 void slCharNbg2(Uint16 colours, Uint16 size);

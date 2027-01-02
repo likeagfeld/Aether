@@ -4,6 +4,7 @@
 #include "satiator.h"
 #include "art.h"
 #include "audio.h"
+#include "backhold.h"
 #include "msgfmt.h"
 #include "om_fmt.h"
 #include "bootplay.h"
@@ -178,25 +179,30 @@ void ss_main(void)
         volatile uint32_t *m = (volatile uint32_t *)OM_WARM_MARK;
         s_warm = (uint8_t)om_warm_mark(m[0], m[1]);
         m[0] = 0;
+        if (s_warm) om_back_take();
     }
     snapshot_vdp1();
     netlink_on();
+    if (om_back_to()) om_back_save();
     slInitSystem(TV_320x224, om_tex, 1);
+    if (om_back_to()) om_back_hold();
     om_exit_set_silence(om_audio_handoff);
     om_text_clear();
     if ((rc = om_art_init()) != 0)
         om_fatal("Art init failed (JP LUT, scheduler)", rc);
     if ((rc = om_logo_init()) != 0)
         om_fatal("Logo asset has the wrong size", rc);
-    om_v2_init();                                              /* NBG1 bitmap, NBG2 panels, CRAM */
+    if (!om_back_to()) om_v2_init();                           /* NBG1 bitmap, NBG2 panels, CRAM */
     {
         om_theme t;
         om_theme_builtin(&t, OM_THEME_SATURN);
         om_v2_bg_gradient(t.bg_top, t.bg_bottom);
         om_v2_apply_colors(&t);
     }
-    slScrDisp(NBG0ON | NBG1OFF | NBG2OFF | NBG3OFF | RBG0OFF);
-    slBack1ColSet((void *)BACK_CRAM, 0x0000);
+    if (!om_back_to()) {
+        slScrDisp(NBG0ON | NBG1OFF | NBG2OFF | NBG3OFF | RBG0OFF);
+        slBack1ColSet((void *)BACK_CRAM, 0x0000);
+    }
     slGetStatus();
     {
         char line[41];
@@ -212,7 +218,7 @@ void ss_main(void)
         /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only */
         if (s_nl_kept || s_warm) om_bootplay_skip();            /* back from a game: no intro; the 4.0 s loading
                                                        * screen after it is om_boot_quick's call */
-        om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
+        if (!om_back_to()) om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
         om_bootplay_fail_line(line);                          /* named, non-fatal: the menu boots without the intro */
         if (line[0]) {
             logline(line);
@@ -247,6 +253,7 @@ void ss_main(void)
      * per-step boot timing (boottime.h); its scratch is the card-scan work area, handed back zeroed */
     om_fatal_set_hook(boot_fatal);
     om_istl_set_vblank_chain(om_audio_vblank);           /* the interstitial's V-blank runs the audio handler */
+    if (om_back_to()) om_istl_still(om_back_line(), om_back_to() == OM_BACK_ROOM);
     if ((rc = om_istl_begin((uint8_t *)&s_work, (uint32_t)sizeof s_work)) != 0) {
         char line[41];                                   /* the logo stays blank, named (as NO ART is) */
         om_msg_rc(line, sizeof line, "LOGO: BIGLOGO.BIN ", rc == OM_ISO_E_NONE ? "not on the disc" : om_strerror(rc),

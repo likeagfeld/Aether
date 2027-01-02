@@ -10,7 +10,7 @@ void on_connect_view(const om_onui *ui)
 {   /* the start-up's scene again, its line and its bar telling how far the call has come */
     int step = om_call_step() > OM_STEP_LOBBY ? OM_STEP_LOBBY : om_call_step();
     if (ui->sess.st != OM_SS_OFF)
-        om_istl_online_draw("GETTING YOU ONLINE", om_call_busy_line(), (uint32_t)(step + 1) * 1024u);
+        om_istl_online_draw(ui->lost ? "THE CALL WAS LOST" : "GETTING YOU ONLINE", om_call_busy_line(), (uint32_t)(step + 1) * 1024u);
     else
         om_istl_online_draw("NOT CONNECTED", om_call_failed_line(), (uint32_t)step * 1024u);
 }

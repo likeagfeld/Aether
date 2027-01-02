@@ -40,6 +40,7 @@ bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 /* --- what the menu is told after each call --- */
 static uint32_t flags(void)
 {
+    const char *wait;
     int no_box = g_on_ui.dl == OM_DL_NONE, picking = g_on_ui.sc == OM_SC_CHANGE_GAME && g_pick_ready && no_box;
     int library = g_on_ui.sc == OM_SC_LIBRARY || picking, on = g_on_ui.sess.st != OM_SS_OFF;
     uint32_t f = 0;
@@ -51,6 +52,7 @@ static uint32_t flags(void)
     if (on) f |= OM_ON_F_ON;
     if (g_launch_due == 1) f |= OM_ON_F_GO;
     if (on && library && no_box) f |= OM_ON_F_CHIP;
+    if (on && link_coming_back(&wait)) f |= OM_ON_F_HOLD;
     return f;
 }
 
@@ -124,6 +126,8 @@ static void n_draw(const om_style *style, uint16_t vis, uint32_t frame, uint32_t
 static const char *n_badge(void)
 {
     static char s_text[16];                             /* "255 INVITE", "ONLINE . 255" */
+    const char *wait;
+    if (link_coming_back(&wait)) return wait;
     if (g_on_ui.sess.st == OM_SS_OFF) return "OFF";
     if (g_on_ui.badge) {
         strcpy(om_od_num(s_text, g_on_ui.badge), " INVITE");
